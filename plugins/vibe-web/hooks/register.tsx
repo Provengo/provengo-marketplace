@@ -3,6 +3,7 @@ import type { Register } from 'claude-code'
 import { bashTouchesEngineOwned, isEngineAgentValue, isEngineOwnedPath } from './guard'
 import { executeLaunch, npmLsArgv, planLaunch, readinessFromProbe } from './launcher'
 import type { EngineProbe } from './launcher'
+import { registerPane } from './pane'
 import { startWatch } from './watch'
 import type { WatchHandle } from './watch'
 
@@ -16,6 +17,7 @@ const SECTION_ID = 'vibe-web:assistant'
 let watchHandle: WatchHandle | undefined
 
 export const register: Register = on => {
+  registerPane(on)
   on('session.start', async ($, e, next) => {
     await $.command.register({
       name: 'pvg-vibe-web',
