@@ -62,7 +62,6 @@ export const register: Register = on => {
       { projectDir: plan.projectDir, sessionId: env.CLAUDE_CODE_SESSION_ID as string, platform, env },
     )
     // Open the pane and keep a live link to the engine (a second run replaces the first).
-    await $.ui.open({ id: 'vibe-web', title: 'Vibe-testing' })
     watchHandle?.stop()
     watchHandle = startWatch($, {
       sessionId: env.CLAUDE_CODE_SESSION_ID,
@@ -71,6 +70,11 @@ export const register: Register = on => {
         void $.ui.toast(message)
       },
     })
+    try {
+      await $.ui.open({ id: 'vibe-web', title: 'Vibe-testing' })
+    } catch {
+      // The live link keeps running even if the pane could not open.
+    }
     return { text }
   })
 

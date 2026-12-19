@@ -2,7 +2,7 @@ import { atom, update } from 'claude-code'
 import type { CoreEngineInterface } from 'claude-code'
 import { hostArgv } from './lib'
 import { UNBOUND_VIEW } from './paneState'
-import type { OutboxItem, PaneState, WatchMsg } from './paneState'
+import type { OutboxItem, PaneState, PaneView, WatchMsg } from './paneState'
 
 // The plugin validator only accepts an atom defined in the same file that updates it, so this
 // repeats paneState.ts's paneAtom exactly (same address, same shape): both name one stored value.
@@ -30,12 +30,26 @@ export interface WatchHandle {
   stop(): void
 }
 
-// A restart delay doubles from 1s up to 30s. A child that dies within 5s of starting, without
-// ever sending a state, counts as a rapid failure; after 5 in a row we stop and say so.
+// Restart delay is 1s doubling per consecutive failure, capped at 30s. Only a child that stays up
+// for 30s straight resets the count (one state line does not). After 6 restarts without a
+// sustained run we stop restarting and say so once.
 const BASE_DELAY_MS = 1000
 const MAX_DELAY_MS = 30000
-const RAPID_MS = 5000
-const MAX_RAPID_FAILURES = 5
+const SUSTAINED_MS = 30000
+const MAX_RESTARTS = 6
+const MAX_BUF = 1_000_000
+
+// A state whose view lacks the expected parts is filled from the unbound view, so drawing never crashes.
+function safeView(v: unknown): PaneView {
+  const o = (typeof v === 'object' && v !== null ? v : {}) as Partial<PaneView>
+  const at = o.attach
+  return {
+    suites: Array.isArray(o.suites) ? o.suites : [],
+    needsYou: Array.isArray(o.needsYou) ? o.needsYou : [],
+    workingNow: typeof o.workingNow === 'number' ? o.workingNow : 0,
+    attach: typeof at === 'object' && at !== null ? { ...UNBOUND_VIEW.attach, ...at } : UNBOUND_VIEW.attach,
+  }
+}
 
 export function parseWatchLine(line: string): WatchMsg | null {
   try {
@@ -66,17 +80,18 @@ export function startWatch($: WatchDollar, opts: WatchOpts): WatchHandle {
   let stopped = false
   let token: { token: unknown } | undefined
   let timer: unknown
-  let rapid = 0
+  let attempt = 0
   let run = 0
 
   const setConnected = (connected: boolean) =>
     update($, paneAtom, s => ({ ...s, connected })).catch(() => undefined)
 
   const route = (msg: WatchMsg) => {
+    if (stopped) return
     try {
       if (msg.t === 'state') {
-        rapid = 0
-        void update($, paneAtom, () => ({ view: msg.view, connected: true })).catch(() => undefined)
+        const view = safeView(msg.view)
+        void update($, paneAtom, () => ({ view, connected: true })).catch(() => undefined)
       } else if (msg.t === 'submit') opts.onSubmit(msg.item)
       else opts.onError(msg.message)
     } catch {
@@ -116,6 +131,7 @@ export function startWatch($: WatchDollar, opts: WatchOpts): WatchHandle {
           buf = buf.slice(i + 1)
           if (msg) route(msg)
         }
+        if (buf.length > MAX_BUF) buf = '' // no line end in sight: drop it
       }
     } catch {
       // Fall through: a failed open or read is handled like an exit.
@@ -125,12 +141,17 @@ export function startWatch($: WatchDollar, opts: WatchOpts): WatchHandle {
     token = undefined
     await setConnected(false)
     if (stopped) return
-    rapid = now() - startedAt < RAPID_MS ? rapid + 1 : 0
-    if (rapid >= MAX_RAPID_FAILURES) {
-      opts.onError('Lost the live link to Vibe-testing. Run /pvg-vibe-web again to reconnect.')
+    if (now() - startedAt >= SUSTAINED_MS) attempt = 0
+    if (attempt >= MAX_RESTARTS) {
+      try {
+        opts.onError('Lost the live link to Vibe-testing. Run /pvg-vibe-web again to reconnect.')
+      } catch {
+        // A failing callback must not become an unhandled rejection.
+      }
       return
     }
-    const delay = Math.min(MAX_DELAY_MS, BASE_DELAY_MS * 2 ** Math.max(0, rapid - 1))
+    const delay = Math.min(MAX_DELAY_MS, BASE_DELAY_MS * 2 ** attempt)
+    attempt++
     timer = setT(() => {
       timer = undefined
       void launch()
@@ -146,6 +167,7 @@ export function startWatch($: WatchDollar, opts: WatchOpts): WatchHandle {
     },
     stop(): void {
       stopped = true
+      void setConnected(false)
       if (timer !== undefined) {
         clearT(timer)
         timer = undefined
@@ -159,8 +181,5 @@ export function startWatch($: WatchDollar, opts: WatchOpts): WatchHandle {
     },
   }
 }
-
-
-
 
 

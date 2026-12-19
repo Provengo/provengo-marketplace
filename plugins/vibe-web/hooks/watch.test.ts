@@ -208,31 +208,137 @@ test('watch client: exit marks disconnected and restarts after a delay', async (
   h.stop()
 })
 
-test('watch client: rapid repeated failures stop restarting and say so', async ($, _on) => {
+// Drives a child that exits straight after each start; returns what the client did.
+async function flap(opts: { withState: boolean; upMs?: number }) {
   const host = fakeHost()
   const t = timers()
   const errors: string[] = []
-  const h = startWatch(mkDollar($, host, 's'), {
+  let clock = 0
+  const d = mkDollar({}, host, 's')
+  const h = startWatch(d, {
     onSubmit: () => {},
     onError: m => errors.push(m),
     platform: 'linux',
     setTimeout: t.setTimeout,
     clearTimeout: t.clearTimeout,
-    now: () => 0,
+    now: () => clock,
   })
   for (let i = 0; i < 20; i++) {
+    await settle()
+    if (host.opens.length <= i) break
+    if (opts.withState) host.out(i, JSON.stringify({ t: 'state', view: VIEW }) + '\n')
+    await settle()
+    clock += opts.upMs ?? 100
+    host.exit(i)
+    await settle()
+    t.fire()
+  }
+  await settle()
+  h.stop()
+  return { host, delays: t.pending.map(x => x.ms), errors }
+}
+
+test('watch client: restart delay grows to the cap, then stops once with a plain notice', async _ => {
+  const { host, delays, errors } = await flap({ withState: false })
+  expect(delays).toEqual([1000, 2000, 4000, 8000, 16000, 30000])
+  expect(host.opens.length).toBe(7)
+  expect(errors.length).toBe(1)
+  expect(errors[0]).toContain('Vibe-testing')
+})
+
+test('watch client: a child that sends one state then dies does not restart at a flat 1s', async _ => {
+  const { host, delays, errors } = await flap({ withState: true })
+  expect(delays).toEqual([1000, 2000, 4000, 8000, 16000, 30000])
+  expect(host.opens.length).toBe(7)
+  expect(errors.length).toBe(1)
+})
+
+test('watch client: staying up 30s resets the delay', async _ => {
+  const { delays } = await flap({ withState: true, upMs: 30000 })
+  expect(delays.slice(0, 4)).toEqual([1000, 1000, 1000, 1000])
+})
+
+test('watch client: a throwing onError at the cap does not escape', async _ => {
+  const host = fakeHost()
+  const t = timers()
+  const d = mkDollar({}, host, 's')
+  const h = startWatch(d, {
+    onSubmit: () => {},
+    onError: () => {
+      throw new Error('boom')
+    },
+    platform: 'linux',
+    setTimeout: t.setTimeout,
+    clearTimeout: t.clearTimeout,
+    now: () => 0,
+  })
+  for (let i = 0; i < 12; i++) {
     await settle()
     if (host.opens.length > i) host.exit(i)
     await settle()
     t.fire()
   }
+  h.stop()
+  expect(host.opens.length).toBe(7)
+})
+
+test('watch client: a state with a malformed view becomes a safe view', async ($, _on) => {
+  const host = fakeHost()
+  const d = mkDollar($, host, 's')
+  const h = startWatch(d, { onSubmit: () => {}, onError: () => {}, platform: 'linux' })
   await settle()
-  expect(host.opens.length < 10).toBe(true)
-  expect(errors.length).toBe(1)
-  expect(errors[0]).toContain('Vibe-testing')
+  host.out(0, '{"t":"state","view":{}}\n')
+  await settle()
+  const s = await read(d, paneAtom)
+  expect(s.connected).toBe(true)
+  expect(Array.isArray(s.view.suites)).toBe(true)
+  expect(Array.isArray(s.view.needsYou)).toBe(true)
+  expect(s.view.attach).toEqual(UNBOUND_VIEW.attach)
+  expect(s.view.workingNow).toBe(0)
   h.stop()
 })
 
+test('watch client: stop sets disconnected and silences late messages', async ($, _on) => {
+  const host = fakeHost()
+  const d = mkDollar($, host, 's')
+  const submits: unknown[] = []
+  const h = startWatch(d, { onSubmit: i => submits.push(i), onError: () => {}, platform: 'linux' })
+  await settle()
+  host.out(0, JSON.stringify({ t: 'state', view: VIEW }) + '\n')
+  await settle()
+  h.stop()
+  await settle()
+  expect((await read(d, paneAtom)).connected).toBe(false)
+  host.out(0, JSON.stringify({ t: 'submit', item: { kind: 'message', text: 'x', id: 'i', at: 'n' } }) + '\n')
+  await settle()
+  expect(submits).toEqual([])
+})
+
+test('watch client: replacing a handle stops the old child before the new one opens', async ($, _on) => {
+  const host = fakeHost()
+  const d = mkDollar($, host, 's')
+  const first = startWatch(d, { onSubmit: () => {}, onError: () => {}, platform: 'linux' })
+  await settle()
+  first.stop()
+  const second = startWatch(d, { onSubmit: () => {}, onError: () => {}, platform: 'linux' })
+  await settle()
+  expect(host.ended).toEqual([0])
+  expect(host.opens.length).toBe(2)
+  second.stop()
+})
+
+test('watch client: a child that never ends a line cannot grow the buffer without bound', async ($, _on) => {
+  const host = fakeHost()
+  const d = mkDollar($, host, 's')
+  const h = startWatch(d, { onSubmit: () => {}, onError: () => {}, platform: 'linux' })
+  await settle()
+  for (let i = 0; i < 5; i++) host.out(0, 'x'.repeat(400000))
+  await settle()
+  host.out(0, '\n' + JSON.stringify({ t: 'state', view: VIEW }) + '\n')
+  await settle()
+  expect(await read(d, paneAtom)).toEqual({ view: VIEW, connected: true })
+  h.stop()
+})
 test('watch client: stop ends the child and cancels a pending restart', async ($, _on) => {
   const host = fakeHost()
   const t = timers()
@@ -252,5 +358,4 @@ test('watch client: stop ends the child and cancels a pending restart', async ($
   expect(host.opens.length).toBe(1)
   expect(t.pending.some(x => x.live)).toBe(false)
 })
-
 
