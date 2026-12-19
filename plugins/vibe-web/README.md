@@ -1,11 +1,11 @@
 # vibe-web
 
-Test a website by talking to Claude Code. Point `/pvg-vibe-web` at a site and the plugin scans it, then builds and runs comprehensive test suites for you. Drive it from the project web page, or from the Claude Code console, which adds a compact pane showing what is running and what needs you, with approvals you can answer inline.
+Test a website by talking to Claude Code. Point `/pvg-vibe-web` at a site and the plugin scans it, then builds and runs test suites for you. Drive it from the project web page, or from the Claude Code console, which adds a compact pane showing what is running and what needs you, with approvals you can answer inline.
 
 ## Prerequisites
 
 - Node 22.13 or newer.
-- The `@provengo/vibe-testing` engine. The launcher installs or updates it automatically if it is missing.
+- The `@provengo/vibe-testing` engine, version 0.4.0 or newer. If it is missing or older, the plugin tells you to run `npm install -g @provengo/vibe-testing`, then run `/pvg-vibe-web` again.
 - The engine also needs Java, Chrome, a recent Provengo build, and an agent login (Claude Code or an API key). See the engine package's own prerequisites for the details.
 
 ## Install
