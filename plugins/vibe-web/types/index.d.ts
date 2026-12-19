@@ -3,6 +3,8 @@ declare module 'claude-code' {
   interface PluginState {
     'vibe-web': {
       guidance: string
+      // The project folder this session was bound to by /pvg-vibe-web; the mirror posts only when set.
+      boundDir: string
       // The live pane view streamed by `vibe-engine watch` (mirrors the engine's pane contract by shape).
       pane: Shaped<{
         view: {

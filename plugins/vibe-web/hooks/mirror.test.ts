@@ -26,8 +26,9 @@ async function settle() {
 const DISCOVERY = JSON.stringify({ port: 4517, token: 'tok' })
 type Call = { url: string; init: any }
 
-function seed($: any, on: any, opts: { discovery?: string | null; fail?: boolean } = {}) {
+function seed($: any, on: any, opts: { discovery?: string | null; fail?: boolean; status?: number; bound?: boolean } = {}) {
   const calls: Call[] = []
+  on('state.get', () => ({ value: { value: opts.bound === false ? undefined : '/proj', version: 1 } }))
   on('fs.read', () => {
     if (opts.discovery === null) throw new Error('gone')
     return { value: opts.discovery ?? DISCOVERY }
@@ -35,10 +36,9 @@ function seed($: any, on: any, opts: { discovery?: string | null; fail?: boolean
   on('http.fetch', (_: any, e: any) => {
     calls.push({ url: e.url, init: e })
     if (opts.fail) throw new Error('down')
-    return { value: { status: 200, ok: true, headers: {}, text: '{}' } }
+    return { value: { status: opts.status ?? 200, ok: (opts.status ?? 200) < 300, headers: {}, text: '{}' } }
   })
   on('turn.complete', (_: any, e: any) => ({ text: e.answer }))
-  on('env.get', () => ({ value: '/proj' }))
   return calls
 }
 
@@ -92,5 +92,29 @@ test('absent discovery posts nothing and does not throw', async ($, on) => {
   await $.turn.complete({ answer: 'done', reason: 'answer', durationMs: 1, isAborted: false, turnId: 't1' } as any)
   await $.prompt.submit(submit({ kind: 'composer' }) as any)
   await settle()
+  expect(calls.length).toBe(0)
+})
+
+test('a non-2xx response is swallowed', async ($, on) => {
+  const calls = seed($, on, { status: 500 })
+  await $.turn.complete({ answer: 'done', reason: 'answer', durationMs: 1, isAborted: false, turnId: 't1' } as any)
+  await settle()
+  expect(calls.length).toBe(1)
+})
+
+test('a blank turn.complete answer posts nothing', async ($, on) => {
+  const calls = seed($, on)
+  await $.turn.complete({ answer: '  ', reason: 'answer', durationMs: 1, isAborted: false, turnId: 't1' } as any)
+  await settle()
+  expect(calls.length).toBe(0)
+})
+
+test('with no bound project nothing is posted, yet the submit still passes through', async ($, on) => {
+  const calls = seed($, on, { bound: false })
+  on('prompt.submit', (_: any, e: any) => ({ text: e.text }))
+  await $.turn.complete({ answer: 'done', reason: 'answer', durationMs: 1, isAborted: false, turnId: 't1' } as any)
+  const r = await $.prompt.submit(submit({ kind: 'composer' }) as any)
+  await settle()
+  expect((r as any).text).toBe('hello')
   expect(calls.length).toBe(0)
 })

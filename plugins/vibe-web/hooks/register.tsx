@@ -13,23 +13,25 @@ import type { WatchHandle } from './watch'
 const MIN_ENGINE = '0.3.4'
 
 const GUIDANCE = { plugin: 'vibe-web', key: 'guidance' } as const
+// The project folder /pvg-vibe-web bound this session to; the mirror posts only when it is set.
+const BOUND = { plugin: 'vibe-web', key: 'boundDir' } as const
 const SECTION_ID = 'vibe-web:assistant'
 
 // One live watch client per session; a second /pvg-vibe-web stops and replaces it.
 let watchHandle: WatchHandle | undefined
-// The project folder /pvg-vibe-web resolved; the mirror hooks post to that project's engine.
-let mirrorDir: string | undefined
 
 // Tolerant post to the page: any failure (no engine, rejection, non-2xx) is swallowed.
 async function postMirror(
-  $: Pick<CoreEngineInterface, 'http' | 'env' | 'fs'>,
+  $: Pick<CoreEngineInterface, 'http' | 'state' | 'fs'>,
   kind: 'assistant' | 'user',
   text: string,
 ): Promise<void> {
   try {
     const plan = mirrorPost(kind, text)
     if (!plan) return
-    const dir = mirrorDir ?? (await $.env.get('CLAUDE_PROJECT_DIR')) ?? ''
+    // Only a session that /pvg-vibe-web bound posts; never to whatever engine runs in this folder.
+    const { value: dir } = await $.state.get(BOUND)
+    if (!dir) return
     const found = await readDiscovery(dir, $)
     if (!found) return
     await $.http.fetch(pageUrl(found.port) + plan.path, {
@@ -90,7 +92,7 @@ export const register: Register = on => {
       { projectDir: plan.projectDir, sessionId: env.CLAUDE_CODE_SESSION_ID as string, platform, env },
     )
     // Open the pane and keep a live link to the engine (a second run replaces the first).
-    mirrorDir = plan.projectDir
+    await $.state.set(BOUND, plan.projectDir)
     watchHandle?.stop()
     setActiveWatch(null)
     watchHandle = startWatch($, {
@@ -122,7 +124,7 @@ export const register: Register = on => {
   on('prompt.submit', async ($, e, next) => {
     if (!isPluginOrigin(e)) void postMirror($, 'user', e.text)
     return next(e)
-  }).catch((_, e, next) => next(e))
+  })
 
   on('prompt.compose', async ($, e, next) => {
     const out = await next(e)
