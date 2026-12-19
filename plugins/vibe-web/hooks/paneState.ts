@@ -1,0 +1,65 @@
+import { atom } from 'claude-code'
+
+// Local mirror of the engine's pane contract (by shape only; nothing is imported from the engine).
+export interface PaneSuite {
+  id: string
+  title: string
+  status: string
+  percent?: number
+  stage?: string
+  activity?: string
+  latestRun?: { status: 'running' | 'done'; finished?: number; total?: number | null; summary?: string }
+}
+
+export interface PaneNeed {
+  id: string
+  kind: 'approval' | 'alert'
+  suiteId: string | null
+  title: string
+  label: string
+}
+
+export interface AttachView {
+  session: boolean
+  pane: boolean
+  mode: 'engine-run' | 'mirror' | 'informational'
+}
+
+export interface PaneView {
+  suites: PaneSuite[]
+  needsYou: PaneNeed[]
+  workingNow: number
+  attach: AttachView
+}
+
+export interface OutboxItem {
+  kind: 'message' | 'ask'
+  text: string
+  id: string
+  at: string
+  context?: unknown
+}
+
+export type WatchMsg =
+  | { t: 'state'; view: PaneView }
+  | { t: 'submit'; item: OutboxItem }
+  | { t: 'error'; message: string; cmd?: string; status?: number }
+
+export interface PaneState {
+  view: PaneView
+  connected: boolean
+}
+
+// What the pane shows before a project is bound.
+export const UNBOUND_VIEW: PaneView = {
+  suites: [],
+  needsYou: [],
+  workingNow: 0,
+  attach: { session: false, pane: false, mode: 'engine-run' },
+}
+
+export const paneAtom = atom(
+  { plugin: 'vibe-web', key: 'pane' } as const,
+  { view: UNBOUND_VIEW, connected: false } as PaneState,
+  { shape: 'pane-v1' },
+)

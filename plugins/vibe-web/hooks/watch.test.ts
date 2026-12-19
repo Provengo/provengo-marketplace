@@ -1,0 +1,256 @@
+import { expect, test } from 'claude-code/testing'
+import { read } from 'claude-code'
+import { paneAtom, UNBOUND_VIEW } from './paneState'
+import type { PaneView } from './paneState'
+import { parseWatchLine, startWatch } from './watch'
+
+const VIEW: PaneView = {
+  suites: [{ id: 's1', title: 'Checkout', status: 'running', percent: 40 }],
+  needsYou: [],
+  workingNow: 1,
+  attach: { session: true, pane: true, mode: 'engine-run' },
+}
+
+test('parseWatchLine parses state, submit and error lines', () => {
+  expect(parseWatchLine(JSON.stringify({ t: 'state', view: VIEW }))).toEqual({ t: 'state', view: VIEW })
+  const item = { kind: 'message', text: 'hi', id: 'm1', at: '2026-12-19T10:00:00Z' }
+  expect(parseWatchLine(` ${JSON.stringify({ t: 'submit', item })}\r`)).toEqual({ t: 'submit', item })
+  expect(parseWatchLine('{"t":"error","message":"nope","status":409}')).toEqual({
+    t: 'error',
+    message: 'nope',
+    status: 409,
+  })
+})
+
+test('parseWatchLine returns null for anything else', () => {
+  for (const bad of ['', '   ', '{not json', '[]', 'null', '7', '{"t":"nope"}', '{"t":"state"}', '{"t":"submit"}', '{"t":"error"}']) {
+    expect(parseWatchLine(bad)).toBe(null)
+  }
+})
+
+type Piece = { stream: 'stdout' | 'stderr'; text: string } | { exit: { exitCode: number } }
+
+// A fake $.process that scripts each opened child's output and records stdin writes.
+function fakeHost() {
+  const opens: { argv: readonly string[]; env?: Record<string, string> }[] = []
+  const sent: string[] = []
+  const queues: { items: Piece[]; waiters: ((p: Piece) => void)[] }[] = []
+  const ended: number[] = []
+  const closed: number[] = []
+  const emit = (child: number, p: Piece) => {
+    const q = queues[child]!
+    const w = q.waiters.shift()
+    if (w) w(p)
+    else q.items.push(p)
+  }
+  const out = (child: number, text: string) => emit(child, { stream: 'stdout', text })
+  const exit = (child: number, exitCode = 1) => emit(child, { exit: { exitCode } })
+  const process = {
+    open: async (req: { argv: readonly string[]; env?: Record<string, string> }) => {
+      opens.push(req)
+      queues.push({ items: [], waiters: [] })
+      return { token: String(queues.length - 1) }
+    },
+    read: ({ token }: { token: string }) => {
+      const q = queues[Number(token)]!
+      const p = q.items.shift()
+      return p ? Promise.resolve(p) : new Promise<Piece>(r => q.waiters.push(r))
+    },
+    send: async ({ text }: { token: string; text: string }) => {
+      sent.push(text)
+    },
+    end: async ({ token }: { token: string }) => {
+      ended.push(Number(token))
+    },
+    close: async ({ token }: { token: string }) => {
+      closed.push(Number(token))
+    },
+    signal: async () => {},
+  }
+  return { opens, sent, ended, closed, out, exit, process }
+}
+
+// The test engine has no state of its own, so the fake carries an in-memory one.
+function mkDollar(_base: object, host: ReturnType<typeof fakeHost>, session: string | undefined) {
+  const store = new Map<string, { value: unknown; version: number }>()
+  const key = (ref: { plugin: string; key: string; id?: string }) => `${ref.plugin}/${ref.key}/${ref.id ?? ''}`
+  return {
+    process: host.process,
+    env: { get: async (n: string) => (n === 'CLAUDE_CODE_SESSION_ID' ? session : undefined) },
+    state: {
+      get: async (ref: { plugin: string; key: string; id?: string }) => store.get(key(ref)) ?? { value: undefined, version: 0 },
+      set: async (ref: { plugin: string; key: string; id?: string }, value: unknown, o?: { ifVersion?: number }) => {
+        const cur = store.get(key(ref))
+        if (o?.ifVersion !== undefined && o.ifVersion !== (cur?.version ?? 0)) return { isSet: false, version: cur?.version ?? 0 }
+        const version = (cur?.version ?? 0) + 1
+        store.set(key(ref), { value, version })
+        return { isSet: true, version }
+      },
+    },
+  } as never
+}
+const g = globalThis as unknown as { setTimeout(fn: () => void, ms: number): unknown }
+const tick = () => new Promise<void>(r => g.setTimeout(r, 0))
+async function settle() {
+  for (let i = 0; i < 8; i++) await tick()
+}
+
+function timers() {
+  const pending: { fn: () => void; ms: number; id: number; live: boolean }[] = []
+  return {
+    pending,
+    setTimeout: (fn: () => void, ms: number) => {
+      const t = { fn, ms, id: pending.length, live: true }
+      pending.push(t)
+      return t.id
+    },
+    clearTimeout: (id: unknown) => {
+      const t = pending[id as number]
+      if (t) t.live = false
+    },
+    fire: () => {
+      const t = pending.find(x => x.live)
+      if (t) {
+        t.live = false
+        t.fn()
+      }
+    },
+  }
+}
+
+test('watch client: spawns with hostArgv on win32 and the session id in env', async ($, _on) => {
+  const host = fakeHost()
+  const h = startWatch(mkDollar($, host, 'sess-1'), {
+    onSubmit: () => {},
+    onError: () => {},
+    platform: 'win32',
+  })
+  await settle()
+  expect(host.opens.length).toBe(1)
+  expect(host.opens[0]!.argv).toEqual(['cmd', '/c', 'vibe-engine', 'watch'])
+  expect(host.opens[0]!.env).toEqual({ CLAUDE_CODE_SESSION_ID: 'sess-1' })
+  h.stop()
+})
+
+test('watch client: state updates the atom; malformed lines are skipped; submit and error route', async ($, _on) => {
+  const host = fakeHost()
+  const submits: unknown[] = []
+  const errors: string[] = []
+  const d = mkDollar($, host, 's')
+  const h = startWatch(d, { onSubmit: i => submits.push(i), onError: m => errors.push(m), platform: 'linux' })
+  await settle()
+  expect((await read(d, paneAtom)).connected).toBe(false)
+
+  host.out(0, '{garbage\n')
+  await settle()
+  expect(await read(d, paneAtom)).toEqual({ view: UNBOUND_VIEW, connected: false })
+
+  host.out(0, JSON.stringify({ t: 'state', view: VIEW }) + '\n')
+  await settle()
+  expect(await read(d, paneAtom)).toEqual({ view: VIEW, connected: true })
+
+  const item = { kind: 'ask', text: 'why?', id: 'q1', at: 'now' }
+  host.out(0, JSON.stringify({ t: 'submit', item }) + '\n' + '{"t":"error","message":"busy"}\n')
+  await settle()
+  expect(submits).toEqual([item])
+  expect(errors).toEqual(['busy'])
+  h.stop()
+})
+
+test('watch client: a line split across chunks is reassembled', async ($, _on) => {
+  const host = fakeHost()
+  const d = mkDollar($, host, 's')
+  const h = startWatch(d, { onSubmit: () => {}, onError: () => {}, platform: 'linux' })
+  await settle()
+  const line = JSON.stringify({ t: 'state', view: VIEW })
+  host.out(0, line.slice(0, 20))
+  await settle()
+  expect((await read(d, paneAtom)).connected).toBe(false)
+  host.out(0, line.slice(20) + '\n')
+  await settle()
+  expect(await read(d, paneAtom)).toEqual({ view: VIEW, connected: true })
+  h.stop()
+})
+
+test('watch client: send writes one JSON line to stdin', async ($, _on) => {
+  const host = fakeHost()
+  const h = startWatch(mkDollar($, host, 's'), { onSubmit: () => {}, onError: () => {}, platform: 'linux' })
+  await settle()
+  await h.send({ cmd: 'approve', id: 'a1' })
+  expect(host.sent).toEqual(['{"cmd":"approve","id":"a1"}\n'])
+  h.stop()
+})
+
+test('watch client: exit marks disconnected and restarts after a delay', async ($, _on) => {
+  const host = fakeHost()
+  const t = timers()
+  const d = mkDollar($, host, 's')
+  const h = startWatch(d, {
+    onSubmit: () => {},
+    onError: () => {},
+    platform: 'linux',
+    setTimeout: t.setTimeout,
+    clearTimeout: t.clearTimeout,
+  })
+  await settle()
+  host.out(0, JSON.stringify({ t: 'state', view: VIEW }) + '\n')
+  await settle()
+  expect((await read(d, paneAtom)).connected).toBe(true)
+
+  host.exit(0)
+  await settle()
+  expect((await read(d, paneAtom)).connected).toBe(false)
+  expect(host.opens.length).toBe(1)
+  expect(t.pending.filter(x => x.live).length).toBe(1)
+  t.fire()
+  await settle()
+  expect(host.opens.length).toBe(2)
+  h.stop()
+})
+
+test('watch client: rapid repeated failures stop restarting and say so', async ($, _on) => {
+  const host = fakeHost()
+  const t = timers()
+  const errors: string[] = []
+  const h = startWatch(mkDollar($, host, 's'), {
+    onSubmit: () => {},
+    onError: m => errors.push(m),
+    platform: 'linux',
+    setTimeout: t.setTimeout,
+    clearTimeout: t.clearTimeout,
+    now: () => 0,
+  })
+  for (let i = 0; i < 20; i++) {
+    await settle()
+    if (host.opens.length > i) host.exit(i)
+    await settle()
+    t.fire()
+  }
+  await settle()
+  expect(host.opens.length < 10).toBe(true)
+  expect(errors.length).toBe(1)
+  expect(errors[0]).toContain('Vibe-testing')
+  h.stop()
+})
+
+test('watch client: stop ends the child and cancels a pending restart', async ($, _on) => {
+  const host = fakeHost()
+  const t = timers()
+  const h = startWatch(mkDollar($, host, 's'), {
+    onSubmit: () => {},
+    onError: () => {},
+    platform: 'linux',
+    setTimeout: t.setTimeout,
+    clearTimeout: t.clearTimeout,
+  })
+  await settle()
+  host.exit(0)
+  await settle()
+  h.stop()
+  t.fire()
+  await settle()
+  expect(host.opens.length).toBe(1)
+  expect(t.pending.some(x => x.live)).toBe(false)
+})
+
+

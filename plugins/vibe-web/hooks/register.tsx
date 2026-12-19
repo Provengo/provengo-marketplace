@@ -3,12 +3,17 @@ import type { Register } from 'claude-code'
 import { bashTouchesEngineOwned, isEngineAgentValue, isEngineOwnedPath } from './guard'
 import { executeLaunch, npmLsArgv, planLaunch, readinessFromProbe } from './launcher'
 import type { EngineProbe } from './launcher'
+import { startWatch } from './watch'
+import type { WatchHandle } from './watch'
 
 // Placeholder minimum; release (6d) pins the real version that ships session binding.
 const MIN_ENGINE = '0.3.4'
 
 const GUIDANCE = { plugin: 'vibe-web', key: 'guidance' } as const
 const SECTION_ID = 'vibe-web:assistant'
+
+// One live watch client per session; a second /pvg-vibe-web stops and replaces it.
+let watchHandle: WatchHandle | undefined
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
@@ -56,6 +61,16 @@ export const register: Register = on => {
       },
       { projectDir: plan.projectDir, sessionId: env.CLAUDE_CODE_SESSION_ID as string, platform, env },
     )
+    // Open the pane and keep a live link to the engine (a second run replaces the first).
+    await $.ui.open({ id: 'vibe-web', title: 'Vibe-testing' })
+    watchHandle?.stop()
+    watchHandle = startWatch($, {
+      sessionId: env.CLAUDE_CODE_SESSION_ID,
+      onSubmit: () => {}, // wired to the console in a later step
+      onError: message => {
+        void $.ui.toast(message)
+      },
+    })
     return { text }
   })
 
@@ -106,3 +121,4 @@ export const register: Register = on => {
     return bashTouchesEngineOwned(dir, e.command) ? blocked($.plugin.name) : next(e)
   }).catch(($, e, next) => (next.called ? next(e) : failed($.plugin.name)))
 }
+
