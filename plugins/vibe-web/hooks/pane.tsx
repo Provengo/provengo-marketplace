@@ -24,7 +24,7 @@ export function suiteLine(s: PaneSuite): string {
   else if (run && run.finished !== undefined) {
     parts.push(run.total != null ? `${run.finished}/${run.total}` : `${run.finished} done`)
   }
-  if (s.percent !== undefined) parts.push(`${Math.round(s.percent)}%`)
+  if (s.percent !== undefined && Number.isFinite(s.percent)) parts.push(`${Math.round(s.percent)}%`)
   return parts.filter(p => p !== '').join(' - ')
 }
 
@@ -36,24 +36,29 @@ export const registerPane = (on: On): void => {
     const isEmpty = view.suites.length === 0 && needs.length === 0 && view.workingNow === 0
     // Header, working line and chrome take a few rows; the rest is for the lists.
     const room = Math.max(1, (e.viewport?.rows ?? 24) - 5)
-    const shownNeeds = needs.slice(0, room)
-    const shownSuites = view.suites.slice(0, Math.max(1, room - shownNeeds.length))
+    // Needs-you lines (plus their heading) and suite lines together stay within the room.
+    const avail = room - (needs.length > 0 ? 1 : 0)
+    const shownNeeds = needs.slice(0, Math.max(0, avail))
+    const shownSuites = view.suites.slice(0, Math.max(0, avail - shownNeeds.length))
 
     return (
       <Box flexDirection="column">
         <Text bold>{HEADERS[view.attach.mode] ?? 'Vibe-testing'}</Text>
-        {!connected && <Text dimColor>Connecting…</Text>}
-        {isEmpty && <Text dimColor>Open a project with /pvg-vibe-web.</Text>}
+        {!connected && !isEmpty && <Text dimColor>Connecting…</Text>}
+        {isEmpty && !connected && <Text dimColor>Open a project with /pvg-vibe-web.</Text>}
+        {isEmpty && connected && <Text dimColor>No suites yet.</Text>}
         {shownNeeds.length > 0 && <Text bold>Needs you</Text>}
         {shownNeeds.map(n => (
-          <Text>{n.label}</Text>
+          <Text key={n.id}>{n.label}</Text>
         ))}
         {view.workingNow > 0 && <Text>{view.workingNow} running</Text>}
         {shownSuites.map(s => (
-          <Text>{suiteLine(s)}</Text>
+          <Text key={s.id}>{suiteLine(s)}</Text>
         ))}
       </Box>
     )
   })
 }
+
+
 

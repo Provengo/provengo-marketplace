@@ -47,12 +47,18 @@ test('mirror mode shows the driving header', async ($, on) => {
 })
 
 test('the unbound view shows the open-a-project line', async ($, on) => {
-  const out = await shown($, on, { view: UNBOUND_VIEW, connected: true })
+  const out = await shown($, on, { view: UNBOUND_VIEW, connected: false })
   expect(out).toContain('Open a project with /pvg-vibe-web.')
 })
 
-test('not connected shows the connecting note', async ($, on) => {
-  const out = await shown($, on, { view: UNBOUND_VIEW, connected: false })
+test('connected but empty shows no suites yet, not the open line', async ($, on) => {
+  const out = await shown($, on, { view: UNBOUND_VIEW, connected: true })
+  expect(out).toContain('No suites yet.')
+  expect(out).not.toContain('Open a project')
+})
+
+test('not connected with content shows the connecting note', async ($, on) => {
+  const out = await shown($, on, { view: view({ workingNow: 1 }), connected: false })
   expect(out).toContain('Connecting')
 })
 
@@ -62,4 +68,5 @@ test('a suite shows its title and run summary', async ($, on) => {
   expect(out).toContain('Checkout flow')
   expect(out).toContain('3 of 5 checks passed')
 })
+
 
