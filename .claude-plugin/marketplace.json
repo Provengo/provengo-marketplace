@@ -1,0 +1,11 @@
+{
+  "name": "provengo",
+  "owner": { "name": "Provengo" },
+  "plugins": [
+    {
+      "name": "vibe-web",
+      "source": "./plugins/vibe-web",
+      "description": "Drive the Vibe-testing engine from a Claude Code session."
+    }
+  ]
+}
