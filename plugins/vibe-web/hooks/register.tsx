@@ -4,7 +4,7 @@ import { bashTouchesEngineOwned, isEngineAgentValue, isEngineOwnedPath } from '.
 import { executeLaunch, npmLsArgv, planLaunch, readinessFromProbe } from './launcher'
 import type { EngineProbe } from './launcher'
 import { registerPane } from './pane'
-import { startWatch } from './watch'
+import { setActiveWatch, startWatch } from './watch'
 import type { WatchHandle } from './watch'
 
 // Placeholder minimum; release (6d) pins the real version that ships session binding.
@@ -65,6 +65,7 @@ export const register: Register = on => {
     )
     // Open the pane and keep a live link to the engine (a second run replaces the first).
     watchHandle?.stop()
+    setActiveWatch(null)
     watchHandle = startWatch($, {
       sessionId: env.CLAUDE_CODE_SESSION_ID,
       onSubmit: () => {}, // wired to the console in a later step
@@ -72,6 +73,7 @@ export const register: Register = on => {
         void $.ui.toast(message)
       },
     })
+    setActiveWatch(watchHandle)
     try {
       await $.ui.open({ id: 'vibe-web', title: 'Vibe-testing' })
     } catch {
@@ -127,4 +129,5 @@ export const register: Register = on => {
     return bashTouchesEngineOwned(dir, e.command) ? blocked($.plugin.name) : next(e)
   }).catch(($, e, next) => (next.called ? next(e) : failed($.plugin.name)))
 }
+
 

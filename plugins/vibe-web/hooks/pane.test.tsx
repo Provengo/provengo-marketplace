@@ -70,3 +70,32 @@ test('a suite shows its title and run summary', async ($, on) => {
 })
 
 
+
+const NEED = { id: 'n1', kind: 'approval', suiteId: 's1', title: 'T', label: 'Approve the login plan' } as const
+const ALERT = { id: 'n2', kind: 'alert', suiteId: null, title: 'T', label: 'A check broke' } as const
+
+async function press($: any, on: any, state: PaneState, key: string): Promise<string[]> {
+  const toasts: string[] = []
+  on('state.get', () => ({ value: { value: { shape: 'pane-v1', value: state }, version: 1 } }))
+  on('ui.toast', (_: unknown, e: { text: string }) => {
+    toasts.push(e.text)
+    return { value: undefined }
+  })
+  const ui = await $.ui.mount(PANE)
+  await ui.press({ key })
+  await ui.unmount()
+  return toasts
+}
+
+test('an approval need has Yes and No buttons; an alert has Dismiss and Try again', async ($, on) => {
+  on('state.get', () => ({ value: { value: { shape: 'pane-v1', value: { view: view({ needsYou: [NEED, ALERT] }), connected: true } }, version: 1 } }))
+  const ui = await $.ui.mount(PANE)
+  const keys = (await ui.findAll({ type: 'Button' })).map((b: { key?: string }) => b.key)
+  await ui.unmount()
+  expect(keys).toEqual(['n1:approve', 'n1:deny', 'n2:dismiss', 'n2:retry'])
+})
+
+test('pressing a button while disconnected toasts the plain message', async ($, on) => {
+  const toasts = await press($, on, { view: view({ needsYou: [NEED] }), connected: false }, 'n1:approve')
+  expect(toasts).toEqual(["Can't reach Vibe-testing right now."])
+})

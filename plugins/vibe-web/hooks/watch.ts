@@ -183,3 +183,16 @@ export function startWatch($: WatchDollar, opts: WatchOpts): WatchHandle {
 }
 
 
+
+// The live watch handle is not serializable, so it cannot sit in an atom. The pane's press
+// handler reaches it through this module ref instead.
+let activeWatch: WatchHandle | null = null
+
+export function setActiveWatch(h: WatchHandle | null): void {
+  activeWatch = h
+}
+
+export function sendWatchCommand(cmd: object): Promise<void> {
+  if (!activeWatch) return Promise.reject(new Error("Can't reach Vibe-testing right now."))
+  return activeWatch.send(cmd)
+}

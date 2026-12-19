@@ -1,0 +1,44 @@
+import { expect, test } from 'claude-code/testing'
+import { answerCommand, answerNeed, canAnswerInline } from './answers'
+import type { PaneNeed } from './paneState'
+
+const approval: PaneNeed = { id: 'a1', kind: 'approval', suiteId: 's1', title: 'T', label: 'L' }
+const alert: PaneNeed = { id: 'b2', kind: 'alert', suiteId: null, title: 'T', label: 'L' }
+
+test('an approval answers with approve or deny', () => {
+  expect(answerCommand(approval, 'approve')).toEqual({ cmd: 'approve', id: 'a1' })
+  expect(answerCommand(approval, 'deny')).toEqual({ cmd: 'deny', id: 'a1' })
+})
+
+test('an alert answers with dismiss or retry', () => {
+  expect(answerCommand(alert, 'dismiss')).toEqual({ cmd: 'dismiss', id: 'b2' })
+  expect(answerCommand(alert, 'retry')).toEqual({ cmd: 'retry', id: 'b2' })
+})
+
+test('both current kinds can be answered inline', () => {
+  expect(canAnswerInline(approval)).toBe(true)
+  expect(canAnswerInline(alert)).toBe(true)
+})
+
+test('answerNeed sends the command when connected', async () => {
+  const sent: object[] = []
+  const toasts: string[] = []
+  await answerNeed(approval, 'approve', { connected: true, send: async c => void sent.push(c), toast: async t => void toasts.push(t) })
+  expect(sent).toEqual([{ cmd: 'approve', id: 'a1' }])
+  expect(toasts).toEqual([])
+})
+
+test('answerNeed toasts and does not send when disconnected', async () => {
+  const sent: object[] = []
+  const toasts: string[] = []
+  await answerNeed(approval, 'approve', { connected: false, send: async c => void sent.push(c), toast: async t => void toasts.push(t) })
+  expect(sent).toEqual([])
+  expect(toasts).toEqual(["Can't reach Vibe-testing right now."])
+})
+
+test('answerNeed toasts when send rejects, and never throws', async () => {
+  const toasts: string[] = []
+  await answerNeed(alert, 'retry', { connected: true, send: async () => { throw new Error('x') }, toast: async t => void toasts.push(t) })
+  expect(toasts).toEqual(["Can't reach Vibe-testing right now."])
+})
+
