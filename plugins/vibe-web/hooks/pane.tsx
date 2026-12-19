@@ -31,10 +31,23 @@ export function suiteLine(s: PaneSuite): string {
   return parts.filter(p => p !== '').join(' - ')
 }
 
-export const registerPane = (on: On): void => {
+// Idle (connected, nothing to show) cue. Terms fail open: only an explicit false blocks.
+export function idleCue(s: { pageUrl?: string; termsAccepted?: boolean; launchedWithRequest?: boolean }): string {
+  if (s.termsAccepted === false) {
+    const base = 'Waiting for you to accept the Terms of Use in the browser'
+    return s.pageUrl ? `${base}: ${s.pageUrl}` : `${base}.`
+  }
+  return s.launchedWithRequest
+    ? "Ready — I'm working from your request. Follow along here, or answer in chat."
+    : 'Ready. Tell me which site to test (paste its URL), then what to look at, any logins, and whether to create test data first (it changes the site — use a test copy).'
+}
+
+export const registerPane =(on: On): void => {
   on('ui.render', { component: 'Pane', requestId: 'vibe-web' }, async ($, e) => {
     const { Box, Button, Text } = $.ui.resolve(e)
-    const { view, connected } = await read($, paneAtom)
+    // Widen to PaneState: the validator types the atom from its initial value, which lacks the optional facts.
+    const state: PaneState = await read($, paneAtom)
+    const { view, connected, pageUrl, termsAccepted, launchedWithRequest } = state
     const needs: PaneNeed[] = view.needsYou
     const isEmpty = view.suites.length === 0 && needs.length === 0 && view.workingNow === 0
     // Header, working line and chrome take a few rows; the rest is for the lists.
@@ -69,7 +82,7 @@ export const registerPane = (on: On): void => {
         <Text bold>{HEADERS[view.attach.mode] ?? 'Vibe-testing'}</Text>
         {!connected && !isEmpty && <Text dimColor>Connecting…</Text>}
         {isEmpty && !connected && <Text dimColor>Open a project with /pvg-vibe-web.</Text>}
-        {isEmpty && connected && <Text dimColor>No suites yet.</Text>}
+        {isEmpty && connected && <Text dimColor>{idleCue({ pageUrl, termsAccepted, launchedWithRequest })}</Text>}
         {shownNeeds.length > 0 && <Text bold>Needs you</Text>}
         {shownNeeds.map(n => (
           <Box key={n.id} flexDirection="column">

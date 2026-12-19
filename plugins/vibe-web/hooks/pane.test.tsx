@@ -51,10 +51,33 @@ test('the unbound view shows the open-a-project line', async ($, on) => {
   expect(out).toContain('Open a project with /pvg-vibe-web.')
 })
 
-test('connected but empty shows no suites yet, not the open line', async ($, on) => {
-  const out = await shown($, on, { view: UNBOUND_VIEW, connected: true })
-  expect(out).toContain('No suites yet.')
+test('connected but empty shows the bare-ready cue, not the open line', async ($, on) => {
+  const out = await shown($, on, { view: UNBOUND_VIEW, connected: true, termsAccepted: true })
+  expect(out).toContain('Ready. Tell me which site to test')
+  expect(out).not.toContain('No suites yet')
   expect(out).not.toContain('Open a project')
+})
+
+test('terms unaccepted with a url shows the waiting line with the url', async ($, on) => {
+  const out = await shown($, on, { view: UNBOUND_VIEW, connected: true, termsAccepted: false, pageUrl: 'http://127.0.0.1:4517' })
+  expect(out).toContain('Waiting for you to accept the Terms of Use in the browser: http://127.0.0.1:4517')
+})
+
+test('terms unaccepted without a url shows the no-url waiting line', async ($, on) => {
+  const out = await shown($, on, { view: UNBOUND_VIEW, connected: true, termsAccepted: false })
+  expect(out).toContain('Waiting for you to accept the Terms of Use in the browser.')
+  expect(out).not.toContain('browser: ')
+  expect(out).not.toContain('undefined')
+})
+
+test('ready with a launch request says it is working from the request', async ($, on) => {
+  const out = await shown($, on, { view: UNBOUND_VIEW, connected: true, termsAccepted: true, launchedWithRequest: true })
+  expect(out).toContain("Ready — I'm working from your request.")
+})
+
+test('ready without a launch request asks which site to test', async ($, on) => {
+  const out = await shown($, on, { view: UNBOUND_VIEW, connected: true, termsAccepted: true, launchedWithRequest: false })
+  expect(out).toContain('Ready. Tell me which site to test')
 })
 
 test('not connected with content shows the connecting note', async ($, on) => {
