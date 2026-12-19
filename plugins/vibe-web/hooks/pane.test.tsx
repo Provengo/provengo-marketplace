@@ -99,3 +99,14 @@ test('pressing a button while disconnected toasts the plain message', async ($, 
   const toasts = await press($, on, { view: view({ needsYou: [NEED] }), connected: false }, 'n1:approve')
   expect(toasts).toEqual(["Can't reach Vibe-testing right now."])
 })
+
+test('a stored pane-v1 value is declined after the shape bump and the initial view shows', async ($, on) => {
+  const stale = { view: view({ needsYou: [{ id: 'old', kind: 'approval', suiteId: null, title: 'T', label: 'STALE-V1-LABEL' }] }), connected: true }
+  on('state.get', () => ({ value: { value: { shape: 'pane-v1', value: stale }, version: 1 } }))
+  const ui = await $.ui.mount(PANE)
+  const nodes = await ui.findAll({ type: 'Text' })
+  await ui.unmount()
+  const out = nodes.map((n: { text: string }) => n.text).join('\n')
+  expect(out).not.toContain('STALE-V1-LABEL')
+  expect(out).toContain('Open a project with /pvg-vibe-web.')
+})
