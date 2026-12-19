@@ -2,6 +2,7 @@ import { expect, test } from 'claude-code/testing'
 import {
   compareEngineVersion,
   engineReadiness,
+  hostArgv,
   osOpenArgv,
   pageUrl,
 } from './lib'
@@ -81,4 +82,22 @@ test('parseGlobalEngineVersion: absent package or junk gives undefined', () => {
   expect(parseGlobalEngineVersion('not json')).toBeUndefined()
   expect(isNpmLsJson('{}')).toBe(true)
   expect(isNpmLsJson('')).toBe(false)
+})
+
+test('hostArgv wraps in cmd /c on win32 and passes through elsewhere', () => {
+  expect(hostArgv('win32', ['a', 'b'])).toEqual(['cmd', '/c', 'a', 'b'])
+  expect(hostArgv('linux', ['a', 'b'])).toEqual(['a', 'b'])
+  expect(hostArgv('darwin', ['a'])).toEqual(['a'])
+})
+
+// Current parse: the first three dotted numbers after an optional ; anything after is ignored.
+test('compareEngineVersion: two-part is unparseable, v-prefix and pre-release read as x.y.z', () => {
+  expect(compareEngineVersion('1.2', '1.0.0')).toBe('unparseable')
+  expect(compareEngineVersion('1.2.3-beta', '1.2.3')).toBe('ok')
+  expect(compareEngineVersion('1.2.3-beta', '1.2.4')).toBe('too-old')
+  expect(compareEngineVersion('v1.2.3', '1.2.3')).toBe('ok')
+})
+
+test('isNpmLsJson: a top-level error is not a usable listing', () => {
+  expect(isNpmLsJson(JSON.stringify({ error: { code: 'X' } }))).toBe(false)
 })

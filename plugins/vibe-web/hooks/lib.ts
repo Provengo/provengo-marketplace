@@ -55,8 +55,13 @@ export function pageUrl(port: number): string {
   return `http://127.0.0.1:${port}`
 }
 
+// On Windows a globally installed command is a .cmd shim and there is no shell, so run it through cmd.
+export function hostArgv(platform: string, argv: string[]): string[] {
+  return platform === 'win32' ? ['cmd', '/c', ...argv] : argv
+}
+
 export function osOpenArgv(url: string, platform: string): string[] {
-  if (platform === 'win32') return ['cmd', '/c', 'start', '', url]
+  if (platform === 'win32') return hostArgv(platform, ['start', '', url])
   if (platform === 'darwin') return ['open', url]
   return ['xdg-open', url]
 }
@@ -75,11 +80,12 @@ export function parseGlobalEngineVersion(lsJson: string): string | undefined {
   }
 }
 
-// Whether `npm ls` printed any JSON object at all (it exits non-zero when the package is absent).
+// Whether `npm ls` printed a JSON listing (no top-level error) (it exits non-zero when the package is absent).
 export function isNpmLsJson(out: string): boolean {
   try {
     const j: unknown = JSON.parse(out)
-    return typeof j === 'object' && j !== null
+    // A top-level \rror\ means npm itself failed (not just an absent package): treat as no usable listing.
+    return typeof j === 'object' && j !== null && !('error' in j)
   } catch {
     return false
   }

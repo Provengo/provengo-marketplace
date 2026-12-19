@@ -36,6 +36,7 @@ export function isEngineOwnedPath(projectDir: string | undefined | null, targetP
  */
 export function bashTouchesEngineOwned(projectDir: string | undefined | null, command: string): boolean {
   if (!projectDir || !command) return false
+  // Best-effort only: the real boundary is the engine and its --restricted agents.
   return command
     .split(/[\s"'`;|&<>()=,]+/)
     .some(word => word !== '' && isEngineOwnedPath(projectDir, word))

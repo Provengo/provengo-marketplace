@@ -1,5 +1,5 @@
 // The /pvg-vibe-web launcher: a pure planner plus the ordered orchestration over injected seams.
-import { engineReadiness, isNpmLsJson, osOpenArgv, pageUrl, parseGlobalEngineVersion } from './lib'
+import { engineReadiness, hostArgv, isNpmLsJson, osOpenArgv, pageUrl, parseGlobalEngineVersion } from './lib'
 
 export type LaunchPlan =
   | { kind: 'guide-install'; text: string }
@@ -59,11 +59,21 @@ export async function executeLaunch(
 ): Promise<string> {
   const { projectDir, sessionId, platform, env } = args
   // Clear first so a failed relaunch cannot leave stale guidance injected.
-  await seams.storeGuidance('')
-  const started = await seams.run(
-    ['vibe-engine', 'start', '--detach', '--no-open', '--project', projectDir],
-    env,
-  )
+  try {
+    await seams.storeGuidance('')
+  } catch {
+    // best-effort: a failed clear must not abort the launch
+  }
+  // A spawn rejection (command cannot start) lands on the same plain message as a non-zero exit.
+  let started: { exitCode: number; stdout: string; stderr: string }
+  try {
+    started = await seams.run(
+      hostArgv(platform, ['vibe-engine', 'start', '--detach', '--no-open', '--project', projectDir]),
+      env,
+    )
+  } catch {
+    return `Vibe-testing could not start. ${fail('Nothing was changed.', { stderr: '' })}`
+  }
   if (started.exitCode !== 0) {
     return `Vibe-testing could not start. ${fail('Nothing was changed.', started)}`
   }
@@ -82,10 +92,15 @@ export async function executeLaunch(
     return 'Vibe-testing started, but its connection details could not be read, so this session was not connected. Run /pvg-vibe-web again.'
   }
 
-  const bound = await seams.run(
-    ['vibe-engine', 'bind', '--session', sessionId, '--project', projectDir],
-    env,
-  )
+  let bound: { exitCode: number; stdout: string; stderr: string }
+  try {
+    bound = await seams.run(
+      hostArgv(platform, ['vibe-engine', 'bind', '--session', sessionId, '--project', projectDir]),
+      env,
+    )
+  } catch {
+    bound = { exitCode: 1, stdout: '', stderr: '' }
+  }
   if (bound.exitCode !== 0) {
     return `Vibe-testing started, but this session could not be connected to it. ${fail('Run /pvg-vibe-web again.', bound)}`
   }
@@ -131,6 +146,5 @@ export function readinessFromProbe(
 }
 
 export function npmLsArgv(platform: string): string[] {
-  const ls = ['npm', 'ls', '-g', '@provengo/vibe-testing', '--json', '--depth=0']
-  return platform === 'win32' ? ['cmd', '/c', ...ls] : ls
+  return hostArgv(platform, ['npm', 'ls', '-g', '@provengo/vibe-testing', '--json', '--depth=0'])
 }

@@ -31,6 +31,11 @@ test('isEngineOwnedPath: paths are normalized', async () => {
   expect(isEngineOwnedPath('/home/me/p/', '/home/me/p/.vibe/a')).toBe(true)
 })
 
+test('isEngineOwnedPath: a .. escape out of the project is not owned', async () => {
+  expect(isEngineOwnedPath(D, `/../outside/.vibe/x`)).toBe(false)
+  expect(isEngineOwnedPath(D, '../shop2/.vibe/x')).toBe(false)
+})
+
 test('isEngineOwnedPath: no project directory means nothing to protect', async () => {
   expect(isEngineOwnedPath('', `${D}/.vibe/engine.json`)).toBe(false)
   expect(isEngineOwnedPath(undefined, '.vibe/engine.json')).toBe(false)

@@ -37,16 +37,24 @@ test('ready with a session launches in the cwd', () => {
   if (p.kind === 'launch') expect(p.projectDir).toBe('/p')
 })
 
-function seams(over: { guidance?: 'ok' | 'fail' | 'throw'; bindCode?: number } = {}) {
+function seams(
+  over: { guidance?: 'ok' | 'fail' | 'throw'; bindCode?: number; reject?: 'start' | 'bind' | 'clear' } = {},
+) {
   const calls: string[] = []
+  const argvs: string[][] = []
   const stored: string[] = []
   return {
     calls,
+    argvs,
     stored,
     s: {
       run: async (argv: readonly string[]) => {
-        calls.push(argv.slice(0, 2).join(' '))
-        const code = argv[1] === 'bind' ? (over.bindCode ?? 0) : 0
+        argvs.push([...argv])
+        // label by the engine verb; strip the cmd /c wrapper only when it fronts vibe-engine
+        const eng = argv[0] === 'cmd' && argv[2] === 'vibe-engine' ? argv.slice(2) : argv
+        calls.push(eng.slice(0, 2).join(' '))
+        if (over.reject && eng[1] === over.reject) throw new Error('spawn ENOENT')
+        const code = eng[1] === 'bind' ? (over.bindCode ?? 0) : 0
         return { exitCode: code, stdout: '', stderr: '' }
       },
       readFile: async () => {
@@ -62,6 +70,7 @@ function seams(over: { guidance?: 'ok' | 'fail' | 'throw'; bindCode?: number } =
         return { ok: true, status: 200, text: 'GUIDE' }
       },
       storeGuidance: async (t: string) => {
+        if (over.reject === 'clear' && t === '') throw new Error('state down')
         calls.push('store')
         stored.push(t)
       },
@@ -69,6 +78,43 @@ function seams(over: { guidance?: 'ok' | 'fail' | 'throw'; bindCode?: number } =
   }
 }
 const args = { projectDir: '/p', sessionId: 's1', platform: 'win32', env: {} }
+
+test('on win32 the engine start and bind run through cmd /c', async () => {
+  const x = seams()
+  await executeLaunch(x.s, args)
+  expect(x.argvs[0]).toEqual([
+    'cmd', '/c', 'vibe-engine', 'start', '--detach', '--no-open', '--project', '/p',
+  ])
+  expect(x.argvs[1]).toEqual(['cmd', '/c', 'vibe-engine', 'bind', '--session', 's1', '--project', '/p'])
+})
+
+test('off win32 the engine argv is not wrapped', async () => {
+  const x = seams()
+  await executeLaunch(x.s, { ...args, platform: 'linux' })
+  expect(x.argvs[0]?.[0]).toBe('vibe-engine')
+  expect(x.argvs[1]?.[0]).toBe('vibe-engine')
+})
+
+test('a start that rejects gives the plain could-not-start message, not a throw', async () => {
+  const x = seams({ reject: 'start' })
+  const text = await executeLaunch(x.s, args)
+  expect(text).toContain('Vibe-testing could not start')
+  expect(x.calls).toEqual(['store', 'vibe-engine start'])
+})
+
+test('a bind that rejects gives the plain could-not-connect message, not a throw', async () => {
+  const x = seams({ reject: 'bind' })
+  const text = await executeLaunch(x.s, args)
+  expect(text).toContain('could not be connected')
+  expect(x.calls).toEqual(['store', 'vibe-engine start', 'read', 'vibe-engine bind'])
+})
+
+test('a failing guidance clear does not abort the launch', async () => {
+  const x = seams({ reject: 'clear' })
+  const text = await executeLaunch(x.s, args)
+  expect(text).toContain('Vibe-testing is running')
+  expect(x.calls[0]).toBe('vibe-engine start')
+})
 
 test('launch order: clear, start, read, bind, fetch, store, open', async () => {
   const x = seams()
@@ -141,10 +187,19 @@ test('npm is run through cmd on Windows', () => {
   expect(npmLsArgv('linux')[0]).toBe('npm')
 })
 
+test('probe: an npm error json is a probe failure, not not-installed', () => {
+  const r = readinessFromProbe(
+    { kind: 'checked', lsOutput: JSON.stringify({ error: { code: 'ELSPROBLEMS', summary: 'x' } }) },
+    '0.3.4',
+  )
+  expect(r.ready).toBe(false)
+  expect(r.guidance).toContain("Couldn't check")
+  expect(r.guidance).not.toContain('not installed')
+})
+
 test('a launch clears stale guidance first', async () => {
   const x = seams({ guidance: 'fail' })
   await executeLaunch(x.s, args)
   expect(x.calls[0]).toBe('store')
   expect(x.stored).toEqual([''])
 })
-

@@ -75,7 +75,7 @@ export const register: Register = on => {
   // The engine's own agents run --restricted (no user plugins); the VIBE_HOOK_URL check is a second layer.
   const blocked = (name: string) => ({
     deny:
-      `${name}: those project files belong to Vibe-testing and can't be changed directly. ` +
+      `${name}: those project files belong to Vibe-testing and can't be touched directly. ` +
       `Make the change through Vibe-testing in the page instead.`,
   })
   const failed = (name: string) => ({
@@ -106,4 +106,3 @@ export const register: Register = on => {
     return bashTouchesEngineOwned(dir, e.command) ? blocked($.plugin.name) : next(e)
   }).catch(($, e, next) => (next.called ? next(e) : failed($.plugin.name)))
 }
-
