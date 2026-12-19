@@ -64,3 +64,21 @@ test('osOpenArgv picks the opener per platform', async () => {
   expect(osOpenArgv(u, 'darwin')).toEqual(['open', u])
   expect(osOpenArgv(u, 'linux')).toEqual(['xdg-open', u])
 })
+
+import { isNpmLsJson, parseGlobalEngineVersion } from './lib'
+
+test('parseGlobalEngineVersion reads the version from npm ls json', () => {
+  const out = JSON.stringify({
+    name: 'lib',
+    dependencies: { '@provengo/vibe-testing': { version: '0.3.4', overridden: false } },
+  })
+  expect(parseGlobalEngineVersion(out)).toBe('0.3.4')
+})
+
+test('parseGlobalEngineVersion: absent package or junk gives undefined', () => {
+  expect(parseGlobalEngineVersion('{}')).toBeUndefined()
+  expect(parseGlobalEngineVersion(JSON.stringify({ dependencies: {} }))).toBeUndefined()
+  expect(parseGlobalEngineVersion('not json')).toBeUndefined()
+  expect(isNpmLsJson('{}')).toBe(true)
+  expect(isNpmLsJson('')).toBe(false)
+})

@@ -1,7 +1,7 @@
 import type { Register } from 'claude-code'
 
-import { executeLaunch, planLaunch } from './launcher'
-import { engineReadiness } from './lib'
+import { executeLaunch, npmLsArgv, planLaunch, readinessFromProbe } from './launcher'
+import type { EngineProbe } from './launcher'
 
 // Placeholder minimum; release (6d) pins the real version that ships session binding.
 const MIN_ENGINE = '0.3.4'
@@ -22,29 +22,25 @@ export const register: Register = on => {
     const env = await $.process.hookEnv()
     const cwd = env.CLAUDE_PROJECT_DIR ?? ''
 
-    let installedVersion: string | undefined
+    const platform =
+      (globalThis as { process?: { platform?: string } }).process?.platform ??
+      (/^[A-Za-z]:[\\/]/.test(cwd) ? 'win32' : 'linux')
+
+    let probe: EngineProbe
     try {
-      const v = await $.process.run(['vibe-engine', '--version'], { env })
-      installedVersion =
-        v.exitCode === 0 ? /\d+\.\d+\.\d+/.exec(v.stdout)?.[0] : undefined
+      const r = await $.process.run(npmLsArgv(platform), { env })
+      // npm exits non-zero but still prints JSON when the package is absent.
+      probe = { kind: 'checked', lsOutput: r.stdout }
     } catch {
-      installedVersion = undefined
+      probe = { kind: 'probe-failed' }
     }
 
     const plan = planLaunch({
       cwd,
       sessionId: env.CLAUDE_CODE_SESSION_ID,
-      engine: engineReadiness({ installedVersion }, MIN_ENGINE),
+      engine: readinessFromProbe(probe, MIN_ENGINE),
     })
     if (plan.kind !== 'launch') return { text: plan.text }
-    if (plan.projectDir === '') {
-      return { text: 'Could not tell which project folder this is. Restart Claude Code in the project and run /pvg-vibe-web again.' }
-    }
-
-    const platform =
-      (globalThis as { process?: { platform?: string } }).process?.platform ??
-      (/^[A-Za-z]:[\\/]/.test(plan.projectDir) ? 'win32' : 'linux')
-
     const text = await executeLaunch(
       {
         run: (argv, runEnv) => $.process.run(argv, runEnv ? { env: runEnv } : undefined),
@@ -74,3 +70,4 @@ export const register: Register = on => {
     }
   })
 }
+

@@ -1,9 +1,10 @@
 // The /pvg-vibe-web launcher: a pure planner plus the ordered orchestration over injected seams.
-import { osOpenArgv, pageUrl } from './lib'
+import { engineReadiness, isNpmLsJson, osOpenArgv, pageUrl, parseGlobalEngineVersion } from './lib'
 
 export type LaunchPlan =
   | { kind: 'guide-install'; text: string }
   | { kind: 'no-session'; text: string }
+  | { kind: 'no-project'; text: string }
   | { kind: 'launch'; projectDir: string }
 
 export function planLaunch(input: {
@@ -23,6 +24,12 @@ export function planLaunch(input: {
     return {
       kind: 'no-session',
       text: 'Could not tell which Claude Code session this is, so Vibe-testing was not started. Restart Claude Code and run /pvg-vibe-web again.',
+    }
+  }
+  if (input.cwd === '') {
+    return {
+      kind: 'no-project',
+      text: 'Could not tell which project folder this is. Run claude inside your project folder, then run /pvg-vibe-web again.',
     }
   }
   return { kind: 'launch', projectDir: input.cwd }
@@ -51,6 +58,8 @@ export async function executeLaunch(
   args: { projectDir: string; sessionId: string; platform: string; env: Record<string, string> },
 ): Promise<string> {
   const { projectDir, sessionId, platform, env } = args
+  // Clear first so a failed relaunch cannot leave stale guidance injected.
+  await seams.storeGuidance('')
   const started = await seams.run(
     ['vibe-engine', 'start', '--detach', '--no-open', '--project', projectDir],
     env,
@@ -101,4 +110,27 @@ export async function executeLaunch(
     ? 'The Vibe-testing page is open'
     : `Open the Vibe-testing page yourself at ${pageUrl(port)}`
   return `Vibe-testing is running. ${where}. You can drive it from here by talking to me, or from the page. If you clear the conversation or resume an older one, restart Claude Code and run /pvg-vibe-web again.${note}`
+}
+
+export type EngineProbe = { kind: 'checked'; lsOutput: string } | { kind: 'probe-failed' }
+
+// Turns the result of `npm ls -g ... --json` into readiness. A package that is not listed is
+// "not installed"; only an npm that could not run (or printed no JSON) is a probe failure.
+export function readinessFromProbe(
+  probe: EngineProbe,
+  min: string,
+): { ready: boolean; guidance?: string } {
+  if (probe.kind === 'probe-failed' || !isNpmLsJson(probe.lsOutput)) {
+    return {
+      ready: false,
+      guidance:
+        "Couldn't check the Vibe-testing engine - is npm on your PATH? Fix that, then run /pvg-vibe-web again.",
+    }
+  }
+  return engineReadiness({ installedVersion: parseGlobalEngineVersion(probe.lsOutput) }, min)
+}
+
+export function npmLsArgv(platform: string): string[] {
+  const ls = ['npm', 'ls', '-g', '@provengo/vibe-testing', '--json', '--depth=0']
+  return platform === 'win32' ? ['cmd', '/c', ...ls] : ls
 }

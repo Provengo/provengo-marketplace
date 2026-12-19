@@ -70,10 +70,11 @@ function seams(over: { guidance?: 'ok' | 'fail' | 'throw'; bindCode?: number } =
 }
 const args = { projectDir: '/p', sessionId: 's1', platform: 'win32', env: {} }
 
-test('launch order: start, read, bind, fetch, store, open', async () => {
+test('launch order: clear, start, read, bind, fetch, store, open', async () => {
   const x = seams()
   const text = await executeLaunch(x.s, args)
   expect(x.calls).toEqual([
+    'store',
     'vibe-engine start',
     'read',
     'vibe-engine bind',
@@ -81,7 +82,7 @@ test('launch order: start, read, bind, fetch, store, open', async () => {
     'store',
     'cmd /c',
   ])
-  expect(x.stored).toEqual(['GUIDE'])
+  expect(x.stored).toEqual(['', 'GUIDE'])
   expect(text).toContain('Vibe-testing is running')
 })
 
@@ -90,7 +91,7 @@ test('a guidance failure does not abort: note plainly, still open the page', asy
     const x = seams({ guidance: g })
     const text = await executeLaunch(x.s, args)
     expect(x.calls[x.calls.length - 1]).toBe('cmd /c')
-    expect(x.stored).toEqual([])
+    expect(x.stored).toEqual([''])
     expect(text).toContain('could not be loaded')
   }
 })
@@ -98,5 +99,52 @@ test('a guidance failure does not abort: note plainly, still open the page', asy
 test('a failed bind stops before guidance and opening', async () => {
   const x = seams({ bindCode: 1 })
   await executeLaunch(x.s, args)
-  expect(x.calls).toEqual(['vibe-engine start', 'read', 'vibe-engine bind'])
+  expect(x.calls).toEqual(['store', 'vibe-engine start', 'read', 'vibe-engine bind'])
 })
+
+import { npmLsArgv, readinessFromProbe } from './launcher'
+
+test('no-project: empty project folder gives a plain note', () => {
+  const p = planLaunch({ cwd: '', sessionId: 's1', engine: ready })
+  expect(p.kind).toBe('no-project')
+  if (p.kind === 'no-project') expect(p.text).toContain('project folder')
+})
+
+const lsOk = JSON.stringify({ dependencies: { '@provengo/vibe-testing': { version: '0.3.4' } } })
+
+test('probe: a current version is ready, so a launch proceeds', () => {
+  const r = readinessFromProbe({ kind: 'checked', lsOutput: lsOk }, '0.3.4')
+  expect(r.ready).toBe(true)
+  expect(planLaunch({ cwd: '/p', sessionId: 's1', engine: r }).kind).toBe('launch')
+})
+
+test('probe: absent package (npm exits non-zero but prints json) guides the install', () => {
+  const r = readinessFromProbe({ kind: 'checked', lsOutput: '{}' }, '0.3.4')
+  expect(r.ready).toBe(false)
+  expect(r.guidance).toContain('npm install -g @provengo/vibe-testing')
+})
+
+test('probe: failure says it could not check, not "not installed"', () => {
+  for (const probe of [
+    { kind: 'probe-failed' as const },
+    { kind: 'checked' as const, lsOutput: 'garbage' },
+  ]) {
+    const r = readinessFromProbe(probe, '0.3.4')
+    expect(r.ready).toBe(false)
+    expect(r.guidance).toContain("Couldn't check")
+    expect(r.guidance).not.toContain('not installed')
+  }
+})
+
+test('npm is run through cmd on Windows', () => {
+  expect(npmLsArgv('win32').slice(0, 3)).toEqual(['cmd', '/c', 'npm'])
+  expect(npmLsArgv('linux')[0]).toBe('npm')
+})
+
+test('a launch clears stale guidance first', async () => {
+  const x = seams({ guidance: 'fail' })
+  await executeLaunch(x.s, args)
+  expect(x.calls[0]).toBe('store')
+  expect(x.stored).toEqual([''])
+})
+

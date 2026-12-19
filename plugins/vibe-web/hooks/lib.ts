@@ -60,3 +60,27 @@ export function osOpenArgv(url: string, platform: string): string[] {
   if (platform === 'darwin') return ['open', url]
   return ['xdg-open', url]
 }
+
+// Reads the installed engine version out of `npm ls -g @provengo/vibe-testing --json --depth=0`.
+// Returns undefined when the package is not listed (or the JSON is not what npm prints).
+export function parseGlobalEngineVersion(lsJson: string): string | undefined {
+  try {
+    const j = JSON.parse(lsJson) as {
+      dependencies?: Record<string, { version?: unknown } | undefined>
+    }
+    const v = j?.dependencies?.['@provengo/vibe-testing']?.version
+    return typeof v === 'string' && v !== '' ? v : undefined
+  } catch {
+    return undefined
+  }
+}
+
+// Whether `npm ls` printed any JSON object at all (it exits non-zero when the package is absent).
+export function isNpmLsJson(out: string): boolean {
+  try {
+    const j: unknown = JSON.parse(out)
+    return typeof j === 'object' && j !== null
+  } catch {
+    return false
+  }
+}
