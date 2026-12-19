@@ -48,6 +48,10 @@ export type WatchMsg =
 export interface PaneState {
   view: PaneView
   connected: boolean
+  // Plugin-tracked facts for the onboarding cues; all optional so older stored values still load.
+  pageUrl?: string
+  termsAccepted?: boolean
+  launchedWithRequest?: boolean
 }
 
 // What the pane shows before a project is bound.
@@ -61,5 +65,5 @@ export const UNBOUND_VIEW: PaneView = {
 export const paneAtom = atom(
   { plugin: 'vibe-web', key: 'pane' } as const,
   { view: UNBOUND_VIEW, connected: false } as PaneState,
-  { shape: 'pane-v1' },
+  { shape: 'pane-v2' },
 )

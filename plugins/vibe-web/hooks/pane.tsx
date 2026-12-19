@@ -11,7 +11,7 @@ import { sendWatchCommand } from './watch'
 const paneAtom = atom(
   { plugin: 'vibe-web', key: 'pane' } as const,
   { view: UNBOUND_VIEW, connected: false } as PaneState,
-  { shape: 'pane-v1' },
+  { shape: 'pane-v2' },
 )
 
 const HEADERS = {

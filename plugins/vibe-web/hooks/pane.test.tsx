@@ -20,7 +20,7 @@ const PANE = {
 const view = (o: Partial<PaneView>): PaneView => ({ ...UNBOUND_VIEW, ...o })
 
 async function shown($: any, on: any, state: PaneState): Promise<string> {
-  on('state.get', () => ({ value: { value: { shape: 'pane-v1', value: state }, version: 1 } }))
+  on('state.get', () => ({ value: { value: { shape: 'pane-v2', value: state }, version: 1 } }))
   const ui = await $.ui.mount(PANE)
   const nodes = await ui.findAll({ type: 'Text' })
   await ui.unmount()
@@ -76,7 +76,7 @@ const ALERT = { id: 'n2', kind: 'alert', suiteId: null, title: 'T', label: 'A ch
 
 async function press($: any, on: any, state: PaneState, key: string): Promise<string[]> {
   const toasts: string[] = []
-  on('state.get', () => ({ value: { value: { shape: 'pane-v1', value: state }, version: 1 } }))
+  on('state.get', () => ({ value: { value: { shape: 'pane-v2', value: state }, version: 1 } }))
   on('ui.toast', (_: unknown, e: { text: string }) => {
     toasts.push(e.text)
     return { value: undefined }
@@ -88,7 +88,7 @@ async function press($: any, on: any, state: PaneState, key: string): Promise<st
 }
 
 test('an approval need has Yes and No buttons; an alert has Dismiss and Try again', async ($, on) => {
-  on('state.get', () => ({ value: { value: { shape: 'pane-v1', value: { view: view({ needsYou: [NEED, ALERT] }), connected: true } }, version: 1 } }))
+  on('state.get', () => ({ value: { value: { shape: 'pane-v2', value: { view: view({ needsYou: [NEED, ALERT] }), connected: true } }, version: 1 } }))
   const ui = await $.ui.mount(PANE)
   const keys = (await ui.findAll({ type: 'Button' })).map((b: { key?: string }) => b.key)
   await ui.unmount()

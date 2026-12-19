@@ -6,7 +6,8 @@ import { bashTouchesEngineOwned, isEngineAgentValue, isEngineOwnedPath } from '.
 import { executeLaunch, npmLsArgv, parseCommandArgs, planLaunch, readinessFromProbe } from './launcher'
 import type { EngineProbe } from './launcher'
 import { registerPane } from './pane'
-import { setActiveWatch, startWatch } from './watch'
+import { probeTerms, startTermsPoll } from './terms'
+import { setActiveWatch, setPaneFacts, startWatch } from './watch'
 import type { WatchHandle } from './watch'
 
 // 0.4.0 is the first engine version shipping daemon lifecycle, mcp, watch, session binding and the mirror routes.
@@ -19,6 +20,9 @@ const SECTION_ID = 'vibe-web:assistant'
 
 // One live watch client per session; a second /pvg-vibe-web stops and replaces it.
 let watchHandle: WatchHandle | undefined
+// The terms poller lives and dies with the watch handle.
+let termsPoll: { stop(): void } | undefined
+const TERMS_POLL_MS = 3000
 
 // Tolerant post to the page: any failure (no engine, rejection, non-2xx) is swallowed.
 async function postMirror(
@@ -108,7 +112,36 @@ export const register: Register = on => {
     // Open the pane and keep a live link to the engine (a second run replaces the first).
     await $.state.set(BOUND, plan.projectDir)
     watchHandle?.stop()
+    termsPoll?.stop()
+    termsPoll = undefined
     setActiveWatch(null)
+    // The request is the typed instruction; the pane's idle cue depends on whether there is one.
+    const request = plan.instruction.trim()
+    // executeLaunch returns only text, so read the port from discovery; without it, skip URL and poller.
+    const found = await readDiscovery(plan.projectDir, $).catch(() => null)
+    const url = found ? pageUrl(found.port) : undefined
+    await setPaneFacts($, {
+      pageUrl: url,
+      termsAccepted: undefined,
+      launchedWithRequest: request !== '',
+    })
+    if (url) {
+      const timerApi = globalThis as unknown as {
+        setTimeout(fn: () => void, ms: number): unknown
+        clearTimeout(id: unknown): void
+      }
+      termsPoll = startTermsPoll({
+        probe: () =>
+          probeTerms(async u => {
+            const r = await $.http.fetch(u)
+            return { ok: r.ok, status: r.status, text: r.text }
+          }, url),
+        onResult: accepted => void setPaneFacts($, { termsAccepted: accepted }),
+        intervalMs: TERMS_POLL_MS,
+        setTimeout: (fn, ms) => timerApi.setTimeout(fn, ms),
+        clearTimeout: id => timerApi.clearTimeout(id),
+      })
+    }
     watchHandle = startWatch($, {
       sessionId: env.CLAUDE_CODE_SESSION_ID,
       // A message typed on the page: enter it in this session. It re-enters prompt.submit as
@@ -135,7 +168,6 @@ export const register: Register = on => {
       // The live link keeps running even if the pane could not open.
     }
     // The typed request reaches the session verbatim as a hidden message.
-    const request = plan.instruction.trim()
     return { text, context: request ? [request] : undefined }
   })
 

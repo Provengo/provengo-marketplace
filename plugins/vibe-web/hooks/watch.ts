@@ -9,8 +9,19 @@ import type { OutboxItem, PaneState, PaneView, WatchMsg } from './paneState'
 const paneAtom = atom(
   { plugin: 'vibe-web', key: 'pane' } as const,
   { view: UNBOUND_VIEW, connected: false } as PaneState,
-  { shape: 'pane-v1' },
+  { shape: 'pane-v2' },
 )
+
+// Merge plugin-tracked facts (page URL, terms, launch request) into the pane state.
+export function setPaneFacts(
+  $: WatchDollar,
+  patch: Pick<PaneState, 'pageUrl' | 'termsAccepted' | 'launchedWithRequest'>,
+): Promise<void> {
+  return update($, paneAtom, s => ({ ...s, ...patch })).then(
+    () => undefined,
+    () => undefined,
+  )
+}
 
 export type WatchDollar = Pick<CoreEngineInterface, 'state' | 'process' | 'env'>
 
@@ -91,7 +102,7 @@ export function startWatch($: WatchDollar, opts: WatchOpts): WatchHandle {
     try {
       if (msg.t === 'state') {
         const view = safeView(msg.view)
-        void update($, paneAtom, () => ({ view, connected: true })).catch(() => undefined)
+        void update($, paneAtom, s => ({ ...s, view, connected: true })).catch(() => undefined)
       } else if (msg.t === 'submit') opts.onSubmit(msg.item)
       else opts.onError(msg.message)
     } catch {
