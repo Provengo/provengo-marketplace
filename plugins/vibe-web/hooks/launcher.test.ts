@@ -95,7 +95,7 @@ test('ready with a session launches in the cwd', () => {
 })
 
 function seams(
-  over: { guidance?: 'ok' | 'fail' | 'throw'; bindCode?: number; reject?: 'start' | 'bind' | 'clear' } = {},
+  over: { guidance?: 'ok' | 'fail' | 'throw'; bindCode?: number; reject?: 'start' | 'bind' | 'clear' | '/c' } = {},
 ) {
   const calls: string[] = []
   const argvs: string[][] = []
@@ -197,6 +197,18 @@ test('a guidance failure does not abort: note plainly, still open the page', asy
     expect(x.stored).toEqual([''])
     expect(text).toContain('could not be loaded')
   }
+})
+
+test('the output names the page URL when the page opened', async () => {
+  const x = seams()
+  const text = await executeLaunch(x.s, args)
+  expect(text).toContain('The Vibe-testing page is open at http://127.0.0.1:4517')
+})
+
+test('the output names the page URL when the page could not be opened', async () => {
+  const x = seams({ reject: '/c' })
+  const text = await executeLaunch(x.s, args)
+  expect(text).toContain('Open the Vibe-testing page at http://127.0.0.1:4517')
 })
 
 test('a failed bind stops before guidance and opening', async () => {

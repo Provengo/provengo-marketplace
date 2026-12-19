@@ -152,8 +152,8 @@ export async function executeLaunch(
     opened = false
   }
   const where = opened
-    ? 'The Vibe-testing page is open'
-    : `Open the Vibe-testing page yourself at ${pageUrl(port)}`
+    ? `The Vibe-testing page is open at ${pageUrl(port)}`
+    : `Open the Vibe-testing page at ${pageUrl(port)}`
   return `Vibe-testing is running. ${where}. You can drive it from here by talking to me, or from the page. If you clear the conversation or resume an older one, restart Claude Code and run /pvg-vibe-web again.${note}`
 }
 
