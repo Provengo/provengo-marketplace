@@ -42,7 +42,7 @@ export function idleCue(s: { pageUrl?: string; termsAccepted?: boolean; launched
     : 'Ready. Tell me which site to test (paste its URL), then what to look at, any logins, and whether to create test data first (it changes the site — use a test copy).'
 }
 
-export const registerPane =(on: On): void => {
+export const registerPane = (on: On): void => {
   on('ui.render', { component: 'Pane', requestId: 'vibe-web' }, async ($, e) => {
     const { Box, Button, Text } = $.ui.resolve(e)
     // Widen to PaneState: the validator types the atom from its initial value, which lacks the optional facts.

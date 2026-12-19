@@ -80,6 +80,12 @@ test('ready without a launch request asks which site to test', async ($, on) => 
   expect(out).toContain('Ready. Tell me which site to test')
 })
 
+test('undefined terms fail open to the ready cue, never the waiting line', async ($, on) => {
+  const out = await shown($, on, { view: UNBOUND_VIEW, connected: true, launchedWithRequest: false })
+  expect(out).toContain('Ready. Tell me which site to test')
+  expect(out).not.toContain('Waiting for you to accept')
+})
+
 test('not connected with content shows the connecting note', async ($, on) => {
   const out = await shown($, on, { view: view({ workingNow: 1 }), connected: false })
   expect(out).toContain('Connecting')
