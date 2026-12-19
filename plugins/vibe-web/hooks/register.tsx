@@ -100,10 +100,18 @@ export const register: Register = on => {
       // A message typed on the page: enter it in this session. It re-enters prompt.submit as
       // plugin-origin, which the mirror hook skips, so it is never echoed back to the page.
       onSubmit: async item => {
-        await $.prompt.submit({ text: item.text })
+        try {
+          await $.prompt.submit({ text: item.text })
+        } catch {
+          // A refused or failed injection must not surface as an unhandled rejection.
+        }
       },
       onError: message => {
-        void $.ui.toast(message)
+        try {
+          void $.ui.toast(message)
+        } catch {
+          // A toast that cannot show must not break the live link.
+        }
       },
     })
     setActiveWatch(watchHandle)
@@ -173,5 +181,3 @@ export const register: Register = on => {
     return bashTouchesEngineOwned(dir, e.command) ? blocked($.plugin.name) : next(e)
   }).catch(($, e, next) => (next.called ? next(e) : failed($.plugin.name)))
 }
-
-

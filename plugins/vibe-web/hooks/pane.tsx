@@ -86,8 +86,3 @@ export const registerPane = (on: On): void => {
     )
   })
 }
-
-
-
-
-
