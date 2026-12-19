@@ -3,7 +3,7 @@ import { pageUrl, readDiscovery } from './lib'
 import { isMainTurn, isPluginOrigin, mirrorPost } from './mirror'
 
 import { bashTouchesEngineOwned, isEngineAgentValue, isEngineOwnedPath } from './guard'
-import { executeLaunch, npmLsArgv, planLaunch, readinessFromProbe } from './launcher'
+import { executeLaunch, npmLsArgv, parseCommandArgs, planLaunch, readinessFromProbe } from './launcher'
 import type { EngineProbe } from './launcher'
 import { registerPane } from './pane'
 import { setActiveWatch, startWatch } from './watch'
@@ -54,7 +54,7 @@ export const register: Register = on => {
     return next(e)
   })
 
-  on('command.run', { command: 'pvg-vibe-web' }, async $ => {
+  on('command.run', { command: 'pvg-vibe-web' }, async ($, e) => {
     const env = await $.process.hookEnv()
     const cwd = env.CLAUDE_PROJECT_DIR ?? ''
 
@@ -71,10 +71,24 @@ export const register: Register = on => {
       probe = { kind: 'probe-failed' }
     }
 
+    const { directive, instruction } = parseCommandArgs(e.args ?? '')
+    let cwdState: 'empty' | 'project' | 'nonempty' = 'nonempty'
+    if (cwd !== '') {
+      try {
+        if (await $.fs.exists(`${cwd}/vibe.json`)) cwdState = 'project'
+        else cwdState = (await $.fs.list(cwd)).length === 0 ? 'empty' : 'nonempty'
+      } catch {
+        cwdState = 'nonempty' // ask rather than risk polluting a folder
+      }
+    }
+
     const plan = planLaunch({
       cwd,
       sessionId: env.CLAUDE_CODE_SESSION_ID,
       engine: readinessFromProbe(probe, MIN_ENGINE),
+      cwdState,
+      directive,
+      instruction,
     })
     if (plan.kind !== 'launch') return { text: plan.text }
     const text = await executeLaunch(
@@ -120,7 +134,9 @@ export const register: Register = on => {
     } catch {
       // The live link keeps running even if the pane could not open.
     }
-    return { text }
+    // The typed request reaches the session verbatim as a hidden message.
+    const request = plan.instruction.trim()
+    return { text, context: request ? [request] : undefined }
   })
 
   on('turn.complete', async ($, e, next) => {

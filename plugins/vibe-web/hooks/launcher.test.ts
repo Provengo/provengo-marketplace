@@ -1,10 +1,67 @@
 import { expect, test } from 'claude-code/testing'
-import { executeLaunch, planLaunch } from './launcher'
+import { executeLaunch, parseCommandArgs, planLaunch } from './launcher'
 
 const ready = { ready: true }
 
+// The folder inputs default to an empty folder with no directive, so older cases stay as they were.
+const plan = (
+  i: Omit<Parameters<typeof planLaunch>[0], 'cwdState' | 'directive' | 'instruction'> &
+    Partial<Pick<Parameters<typeof planLaunch>[0], 'cwdState' | 'directive' | 'instruction'>>,
+) => planLaunch({ cwdState: 'empty', directive: null, instruction: '', ...i })
+
+test('parseCommandArgs: here, subfolder, plain, rejected', () => {
+  expect(parseCommandArgs('here scan localhost')).toEqual({ directive: { kind: 'here' }, instruction: 'scan localhost' })
+  expect(parseCommandArgs('HERE do x')).toEqual({ directive: { kind: 'here' }, instruction: 'do x' })
+  expect(parseCommandArgs('./shop check login')).toEqual({
+    directive: { kind: 'subfolder', name: 'shop' },
+    instruction: 'check login',
+  })
+  expect(parseCommandArgs('.\\shop x')).toEqual({ directive: { kind: 'subfolder', name: 'shop' }, instruction: 'x' })
+  expect(parseCommandArgs('scan localhost:8080')).toEqual({ directive: null, instruction: 'scan localhost:8080' })
+  expect(parseCommandArgs('')).toEqual({ directive: null, instruction: '' })
+  expect(parseCommandArgs('./../evil x')).toEqual({ directive: null, instruction: './../evil x' })
+  expect(parseCommandArgs('./a/b x').directive).toBeNull()
+})
+
+test('plan: empty folder launches in cwd and passes the instruction', () => {
+  const p = plan({ cwd: '/p', sessionId: 's1', engine: ready, instruction: 'scan it' })
+  expect(p).toEqual({ kind: 'launch', projectDir: '/p', instruction: 'scan it' })
+})
+
+test('plan: an existing project is reused', () => {
+  const p = plan({ cwd: '/p', sessionId: 's1', engine: ready, cwdState: 'project' })
+  expect(p).toEqual({ kind: 'launch', projectDir: '/p', instruction: '' })
+})
+
+test('plan: a non-empty folder with no directive asks', () => {
+  const p = plan({ cwd: '/p', sessionId: 's1', engine: ready, cwdState: 'nonempty' })
+  expect(p.kind).toBe('ask-folder')
+  if (p.kind === 'ask-folder') {
+    expect(p.text).toContain('here')
+    expect(p.text).toContain('./')
+  }
+})
+
+test('plan: here overrides a non-empty folder', () => {
+  const p = plan({ cwd: '/p', sessionId: 's1', engine: ready, cwdState: 'nonempty', directive: { kind: 'here' }, instruction: 'x' })
+  expect(p).toEqual({ kind: 'launch', projectDir: '/p', instruction: 'x' })
+})
+
+test('plan: a subfolder directive launches in cwd/name', () => {
+  const p = plan({
+    cwd: '/p', sessionId: 's1', engine: ready, cwdState: 'nonempty',
+    directive: { kind: 'subfolder', name: 'shop' },
+  })
+  expect(p).toEqual({ kind: 'launch', projectDir: '/p/shop', instruction: '' })
+})
+
+test('plan: not-ready and no-session win over the folder question', () => {
+  expect(plan({ cwd: '/p', sessionId: 's1', engine: { ready: false }, cwdState: 'nonempty' }).kind).toBe('guide-install')
+  expect(plan({ cwd: '/p', engine: ready, cwdState: 'nonempty' }).kind).toBe('no-session')
+})
+
 test('engine not ready guides the install', () => {
-  const p = planLaunch({
+  const p = plan({
     cwd: '/p',
     sessionId: 's1',
     engine: { ready: false, guidance: 'Install it with: npm install -g @provengo/vibe-testing' },
@@ -14,25 +71,25 @@ test('engine not ready guides the install', () => {
 })
 
 test('engine not ready without guidance still names the install command', () => {
-  const p = planLaunch({ cwd: '/p', sessionId: 's1', engine: { ready: false } })
+  const p = plan({ cwd: '/p', sessionId: 's1', engine: { ready: false } })
   expect(p.kind).toBe('guide-install')
   if (p.kind === 'guide-install') expect(p.text).toContain('npm install -g @provengo/vibe-testing')
 })
 
 test('not ready wins over a missing session', () => {
-  expect(planLaunch({ cwd: '/p', engine: { ready: false } }).kind).toBe('guide-install')
+  expect(plan({ cwd: '/p', engine: { ready: false } }).kind).toBe('guide-install')
 })
 
 test('missing session id gives a plain restart note', () => {
   for (const sessionId of [undefined, '']) {
-    const p = planLaunch({ cwd: '/p', sessionId, engine: ready })
+    const p = plan({ cwd: '/p', sessionId, engine: ready })
     expect(p.kind).toBe('no-session')
     if (p.kind === 'no-session') expect(p.text).toContain('Restart Claude Code')
   }
 })
 
 test('ready with a session launches in the cwd', () => {
-  const p = planLaunch({ cwd: '/p', sessionId: 's1', engine: ready })
+  const p = plan({ cwd: '/p', sessionId: 's1', engine: ready })
   expect(p.kind).toBe('launch')
   if (p.kind === 'launch') expect(p.projectDir).toBe('/p')
 })
@@ -151,7 +208,7 @@ test('a failed bind stops before guidance and opening', async () => {
 import { npmLsArgv, readinessFromProbe } from './launcher'
 
 test('no-project: empty project folder gives a plain note', () => {
-  const p = planLaunch({ cwd: '', sessionId: 's1', engine: ready })
+  const p = plan({ cwd: '', sessionId: 's1', engine: ready })
   expect(p.kind).toBe('no-project')
   if (p.kind === 'no-project') expect(p.text).toContain('project folder')
 })
@@ -161,14 +218,14 @@ const lsOk = JSON.stringify({ dependencies: { '@provengo/vibe-testing': { versio
 test('probe: a current version is ready, so a launch proceeds', () => {
   const r = readinessFromProbe({ kind: 'checked', lsOutput: lsOk }, '0.4.0')
   expect(r.ready).toBe(true)
-  expect(planLaunch({ cwd: '/p', sessionId: 's1', engine: r }).kind).toBe('launch')
+  expect(plan({ cwd: '/p', sessionId: 's1', engine: r }).kind).toBe('launch')
 })
 
 test('probe: an installed version below the floor is too old, so no launch', () => {
   const old = JSON.stringify({ dependencies: { '@provengo/vibe-testing': { version: '0.3.4' } } })
   const r = readinessFromProbe({ kind: 'checked', lsOutput: old }, '0.4.0')
   expect(r.ready).toBe(false)
-  expect(planLaunch({ cwd: '/p', sessionId: 's1', engine: r }).kind).not.toBe('launch')
+  expect(plan({ cwd: '/p', sessionId: 's1', engine: r }).kind).not.toBe('launch')
 })
 
 test('probe: absent package (npm exits non-zero but prints json) guides the install', () => {

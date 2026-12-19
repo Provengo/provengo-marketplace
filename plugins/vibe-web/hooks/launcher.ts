@@ -5,12 +5,35 @@ export type LaunchPlan =
   | { kind: 'guide-install'; text: string }
   | { kind: 'no-session'; text: string }
   | { kind: 'no-project'; text: string }
-  | { kind: 'launch'; projectDir: string }
+  | { kind: 'ask-folder'; text: string }
+  | { kind: 'launch'; projectDir: string; instruction: string }
+
+export type FolderDirective = { kind: 'here' } | { kind: 'subfolder'; name: string } | null
+
+// Splits what was typed after the command into an optional folder directive and the request.
+export function parseCommandArgs(raw: string): { directive: FolderDirective; instruction: string } {
+  const trimmed = raw.trim()
+  const m = /^(\S+)(?:\s+([\s\S]*))?$/.exec(trimmed)
+  if (!m) return { directive: null, instruction: raw }
+  const token = m[1] as string
+  const rest = (m[2] ?? '').trim()
+  if (token.toLowerCase() === 'here') return { directive: { kind: 'here' }, instruction: rest }
+  if (token.startsWith('./') || token.startsWith('.\\')) {
+    const name = token.slice(2)
+    if (name !== '' && name !== '.' && name !== '..' && /^[A-Za-z0-9._-]+$/.test(name) && !name.includes('..')) {
+      return { directive: { kind: 'subfolder', name }, instruction: rest }
+    }
+  }
+  return { directive: null, instruction: raw }
+}
 
 export function planLaunch(input: {
   cwd: string
   sessionId?: string
   engine: { ready: boolean; guidance?: string }
+  cwdState: 'empty' | 'project' | 'nonempty'
+  directive: FolderDirective
+  instruction: string
 }): LaunchPlan {
   if (!input.engine.ready) {
     return {
@@ -32,7 +55,17 @@ export function planLaunch(input: {
       text: 'Could not tell which project folder this is. Run claude inside your project folder, then run /pvg-vibe-web again.',
     }
   }
-  return { kind: 'launch', projectDir: input.cwd }
+  const { cwd, directive, instruction } = input
+  if (directive?.kind === 'subfolder') {
+    return { kind: 'launch', projectDir: `${cwd}/${directive.name}`, instruction }
+  }
+  if (directive?.kind === 'here' || input.cwdState !== 'nonempty') {
+    return { kind: 'launch', projectDir: cwd, instruction }
+  }
+  return {
+    kind: 'ask-folder',
+    text: "This folder isn't empty, so I didn't create a project here. Re-run `/pvg-vibe-web here <your request>` to use this folder anyway, or `/pvg-vibe-web ./<name> <your request>` to put the project in a new subfolder.",
+  }
 }
 
 export type LaunchSeams = {
