@@ -1,4 +1,6 @@
-import type { Register } from 'claude-code'
+import type { CoreEngineInterface, Register } from 'claude-code'
+import { pageUrl, readDiscovery } from './lib'
+import { isMainTurn, isPluginOrigin, mirrorPost } from './mirror'
 
 import { bashTouchesEngineOwned, isEngineAgentValue, isEngineOwnedPath } from './guard'
 import { executeLaunch, npmLsArgv, planLaunch, readinessFromProbe } from './launcher'
@@ -15,6 +17,30 @@ const SECTION_ID = 'vibe-web:assistant'
 
 // One live watch client per session; a second /pvg-vibe-web stops and replaces it.
 let watchHandle: WatchHandle | undefined
+// The project folder /pvg-vibe-web resolved; the mirror hooks post to that project's engine.
+let mirrorDir: string | undefined
+
+// Tolerant post to the page: any failure (no engine, rejection, non-2xx) is swallowed.
+async function postMirror(
+  $: Pick<CoreEngineInterface, 'http' | 'env' | 'fs'>,
+  kind: 'assistant' | 'user',
+  text: string,
+): Promise<void> {
+  try {
+    const plan = mirrorPost(kind, text)
+    if (!plan) return
+    const dir = mirrorDir ?? (await $.env.get('CLAUDE_PROJECT_DIR')) ?? ''
+    const found = await readDiscovery(dir, $)
+    if (!found) return
+    await $.http.fetch(pageUrl(found.port) + plan.path, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + found.token, 'content-type': 'application/json' },
+      body: JSON.stringify(plan.body),
+    })
+  } catch {
+    // The console keeps working when the page cannot be reached.
+  }
+}
 
 export const register: Register = on => {
   registerPane(on)
@@ -64,11 +90,16 @@ export const register: Register = on => {
       { projectDir: plan.projectDir, sessionId: env.CLAUDE_CODE_SESSION_ID as string, platform, env },
     )
     // Open the pane and keep a live link to the engine (a second run replaces the first).
+    mirrorDir = plan.projectDir
     watchHandle?.stop()
     setActiveWatch(null)
     watchHandle = startWatch($, {
       sessionId: env.CLAUDE_CODE_SESSION_ID,
-      onSubmit: () => {}, // wired to the console in a later step
+      // A message typed on the page: enter it in this session. It re-enters prompt.submit as
+      // plugin-origin, which the mirror hook skips, so it is never echoed back to the page.
+      onSubmit: async item => {
+        await $.prompt.submit({ text: item.text })
+      },
       onError: message => {
         void $.ui.toast(message)
       },
@@ -81,6 +112,17 @@ export const register: Register = on => {
     }
     return { text }
   })
+
+  on('turn.complete', async ($, e, next) => {
+    const out = await next(e)
+    if (isMainTurn(e)) void postMirror($, 'assistant', e.answer)
+    return out
+  })
+
+  on('prompt.submit', async ($, e, next) => {
+    if (!isPluginOrigin(e)) void postMirror($, 'user', e.text)
+    return next(e)
+  }).catch((_, e, next) => next(e))
 
   on('prompt.compose', async ($, e, next) => {
     const out = await next(e)

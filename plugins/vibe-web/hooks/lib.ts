@@ -90,3 +90,28 @@ export function isNpmLsJson(out: string): boolean {
     return false
   }
 }
+
+export type Discovery = { port: number; token: string }
+
+// Reads `{ port, token }` out of the text of `.vibe/engine.json`; null when it is not usable.
+export function parseDiscovery(text: string): Discovery | null {
+  try {
+    const found = JSON.parse(text) as { port?: unknown; token?: unknown }
+    if (typeof found.port !== 'number' || typeof found.token !== 'string') return null
+    return { port: found.port, token: found.token }
+  } catch {
+    return null
+  }
+}
+
+// Reads the running engine's connection details for a project; null when absent or unreadable.
+export async function readDiscovery(
+  projectDir: string,
+  $: { fs: { read: (path: string) => Promise<unknown> } },
+): Promise<Discovery | null> {
+  try {
+    return parseDiscovery((await $.fs.read(`${projectDir}/.vibe/engine.json`)) as string)
+  } catch {
+    return null
+  }
+}

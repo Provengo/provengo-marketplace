@@ -1,5 +1,5 @@
 // The /pvg-vibe-web launcher: a pure planner plus the ordered orchestration over injected seams.
-import { engineReadiness, hostArgv, isNpmLsJson, osOpenArgv, pageUrl, parseGlobalEngineVersion } from './lib'
+import { engineReadiness, hostArgv, isNpmLsJson, osOpenArgv, pageUrl, parseDiscovery, parseGlobalEngineVersion } from './lib'
 
 export type LaunchPlan =
   | { kind: 'guide-install'; text: string }
@@ -78,19 +78,16 @@ export async function executeLaunch(
     return `Vibe-testing could not start. ${fail('Nothing was changed.', started)}`
   }
 
-  let port: number
-  let token: string
+  let found: { port: number; token: string } | null = null
   try {
-    const found = JSON.parse(await seams.readFile(`${projectDir}/.vibe/engine.json`)) as {
-      port?: unknown
-      token?: unknown
-    }
-    if (typeof found.port !== 'number' || typeof found.token !== 'string') throw new Error('bad')
-    port = found.port
-    token = found.token
+    found = parseDiscovery(await seams.readFile(`${projectDir}/.vibe/engine.json`))
   } catch {
+    found = null
+  }
+  if (!found) {
     return 'Vibe-testing started, but its connection details could not be read, so this session was not connected. Run /pvg-vibe-web again.'
   }
+  const { port, token } = found
 
   let bound: { exitCode: number; stdout: string; stderr: string }
   try {
