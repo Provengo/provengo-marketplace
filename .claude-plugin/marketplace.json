@@ -5,7 +5,7 @@
     {
       "name": "vibe-web",
       "source": "./plugins/vibe-web",
-      "description": "Drive the Vibe-testing engine from a Claude Code session."
+      "description": "Test a website by talking to Claude Code: scan it, then build and run test suites."
     }
   ]
 }

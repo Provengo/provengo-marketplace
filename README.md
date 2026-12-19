@@ -4,7 +4,9 @@ Claude Code plugins from Provengo.
 
 ## Install
 
-    /plugin marketplace add <this-repo>
+    /plugin marketplace add Provengo/provengo-marketplace
     /plugin install vibe-web@provengo
 
-Plugins: `vibe-web` - drive the Vibe-testing engine from a Claude Code session.
+## Plugins
+
+- `vibe-web` - test a website by talking to Claude Code.
