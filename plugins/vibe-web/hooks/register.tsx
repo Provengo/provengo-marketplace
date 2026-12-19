@@ -9,8 +9,8 @@ import { registerPane } from './pane'
 import { setActiveWatch, startWatch } from './watch'
 import type { WatchHandle } from './watch'
 
-// Placeholder minimum; release (6d) pins the real version that ships session binding.
-const MIN_ENGINE = '0.3.4'
+// 0.4.0 is the first engine version shipping daemon lifecycle, mcp, watch, session binding and the mirror routes.
+const MIN_ENGINE = '0.4.0'
 
 const GUIDANCE = { plugin: 'vibe-web', key: 'guidance' } as const
 // The project folder /pvg-vibe-web bound this session to; the mirror posts only when it is set.

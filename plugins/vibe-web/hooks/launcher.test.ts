@@ -156,16 +156,23 @@ test('no-project: empty project folder gives a plain note', () => {
   if (p.kind === 'no-project') expect(p.text).toContain('project folder')
 })
 
-const lsOk = JSON.stringify({ dependencies: { '@provengo/vibe-testing': { version: '0.3.4' } } })
+const lsOk = JSON.stringify({ dependencies: { '@provengo/vibe-testing': { version: '0.4.0' } } })
 
 test('probe: a current version is ready, so a launch proceeds', () => {
-  const r = readinessFromProbe({ kind: 'checked', lsOutput: lsOk }, '0.3.4')
+  const r = readinessFromProbe({ kind: 'checked', lsOutput: lsOk }, '0.4.0')
   expect(r.ready).toBe(true)
   expect(planLaunch({ cwd: '/p', sessionId: 's1', engine: r }).kind).toBe('launch')
 })
 
+test('probe: an installed version below the floor is too old, so no launch', () => {
+  const old = JSON.stringify({ dependencies: { '@provengo/vibe-testing': { version: '0.3.4' } } })
+  const r = readinessFromProbe({ kind: 'checked', lsOutput: old }, '0.4.0')
+  expect(r.ready).toBe(false)
+  expect(planLaunch({ cwd: '/p', sessionId: 's1', engine: r }).kind).not.toBe('launch')
+})
+
 test('probe: absent package (npm exits non-zero but prints json) guides the install', () => {
-  const r = readinessFromProbe({ kind: 'checked', lsOutput: '{}' }, '0.3.4')
+  const r = readinessFromProbe({ kind: 'checked', lsOutput: '{}' }, '0.4.0')
   expect(r.ready).toBe(false)
   expect(r.guidance).toContain('npm install -g @provengo/vibe-testing')
 })
@@ -175,7 +182,7 @@ test('probe: failure says it could not check, not "not installed"', () => {
     { kind: 'probe-failed' as const },
     { kind: 'checked' as const, lsOutput: 'garbage' },
   ]) {
-    const r = readinessFromProbe(probe, '0.3.4')
+    const r = readinessFromProbe(probe, '0.4.0')
     expect(r.ready).toBe(false)
     expect(r.guidance).toContain("Couldn't check")
     expect(r.guidance).not.toContain('not installed')
@@ -190,7 +197,7 @@ test('npm is run through cmd on Windows', () => {
 test('probe: an npm error json is a probe failure, not not-installed', () => {
   const r = readinessFromProbe(
     { kind: 'checked', lsOutput: JSON.stringify({ error: { code: 'ELSPROBLEMS', summary: 'x' } }) },
-    '0.3.4',
+    '0.4.0',
   )
   expect(r.ready).toBe(false)
   expect(r.guidance).toContain("Couldn't check")
