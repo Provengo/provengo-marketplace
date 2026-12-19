@@ -1,0 +1,66 @@
+import { expect, test } from 'claude-code/testing'
+import {
+  compareEngineVersion,
+  engineReadiness,
+  osOpenArgv,
+  pageUrl,
+} from './lib'
+
+test('compareEngineVersion: equal or newer is ok', async () => {
+  expect(compareEngineVersion('1.2.3', '1.2.3')).toBe('ok')
+  expect(compareEngineVersion('1.10.0', '1.9.9')).toBe('ok')
+  expect(compareEngineVersion('2.0.0', '1.99.99')).toBe('ok')
+})
+
+test('compareEngineVersion: older is too-old', async () => {
+  expect(compareEngineVersion('1.2.2', '1.2.3')).toBe('too-old')
+  expect(compareEngineVersion('0.9.0', '1.0.0')).toBe('too-old')
+})
+
+test('compareEngineVersion: garbage is unparseable', async () => {
+  expect(compareEngineVersion('abc', '1.0.0')).toBe('unparseable')
+  expect(compareEngineVersion('', '1.0.0')).toBe('unparseable')
+  expect(compareEngineVersion('1.0.0', 'x')).toBe('unparseable')
+})
+
+test('engineReadiness: missing engine is not ready and says how to install', async () => {
+  const r = engineReadiness({}, '0.1.0')
+  expect(r.ready).toBe(false)
+  expect(r.guidance).toContain('npm install -g @provengo/vibe-testing')
+})
+
+test('engineReadiness: too-old engine is not ready', async () => {
+  const r = engineReadiness({ installedVersion: '0.0.9' }, '0.1.0')
+  expect(r.ready).toBe(false)
+  expect(r.guidance).toContain('npm install -g @provengo/vibe-testing')
+})
+
+test('engineReadiness: unparseable version is not ready', async () => {
+  const r = engineReadiness({ installedVersion: 'weird' }, '0.1.0')
+  expect(r.ready).toBe(false)
+  expect(typeof r.guidance).toBe('string')
+})
+
+test('engineReadiness: current engine is ready', async () => {
+  const r = engineReadiness({ installedVersion: '0.1.0' }, '0.1.0')
+  expect(r.ready).toBe(true)
+  expect(r.guidance).toBeUndefined()
+})
+
+test('guidance never says model', async () => {
+  for (const v of [undefined, '0.0.1', 'weird']) {
+    const g = engineReadiness({ installedVersion: v }, '0.1.0').guidance ?? ''
+    expect(/model/i.test(g)).toBe(false)
+  }
+})
+
+test('pageUrl builds the local address', async () => {
+  expect(pageUrl(4517)).toBe('http://127.0.0.1:4517')
+})
+
+test('osOpenArgv picks the opener per platform', async () => {
+  const u = 'http://127.0.0.1:4517'
+  expect(osOpenArgv(u, 'win32')).toEqual(['cmd', '/c', 'start', '', u])
+  expect(osOpenArgv(u, 'darwin')).toEqual(['open', u])
+  expect(osOpenArgv(u, 'linux')).toEqual(['xdg-open', u])
+})

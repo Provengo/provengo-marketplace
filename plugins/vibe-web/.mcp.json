@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "vibe-web": {
+      "command": "vibe-engine",
+      "args": ["mcp"],
+      "env": { "CLAUDE_CODE_SESSION_ID": "${CLAUDE_CODE_SESSION_ID}" }
+    }
+  }
+}

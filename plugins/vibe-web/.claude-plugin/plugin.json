@@ -1,1 +1,1 @@
-{ "name": "vibe-web", "version": "0.1.0", "description": "Drive the Vibe-testing engine from a Claude Code session.", "hooks": "./hooks/hooks.json" }
+{ "name": "vibe-web", "version": "0.1.0", "description": "Drive the Vibe-testing engine from a Claude Code session.", "hooks": "./hooks/hooks.json", "mcpServers": "./.mcp.json" }
