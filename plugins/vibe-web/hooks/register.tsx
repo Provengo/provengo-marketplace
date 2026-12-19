@@ -1,5 +1,6 @@
 import type { Register } from 'claude-code'
 
+import { bashTouchesEngineOwned, isEngineAgentValue, isEngineOwnedPath } from './guard'
 import { executeLaunch, npmLsArgv, planLaunch, readinessFromProbe } from './launcher'
 import type { EngineProbe } from './launcher'
 
@@ -69,5 +70,40 @@ export const register: Register = on => {
       ],
     }
   })
+
+  // Fail-closed guard: the session must not write the engine-owned project files directly.
+  // The engine's own agents run --restricted (no user plugins); the VIBE_HOOK_URL check is a second layer.
+  const blocked = (name: string) => ({
+    deny:
+      `${name}: those project files belong to Vibe-testing and can't be changed directly. ` +
+      `Make the change through Vibe-testing in the page instead.`,
+  })
+  const failed = (name: string) => ({
+    deny: `${name}: the project-file check could not run, so this change was stopped. Make it through Vibe-testing instead.`,
+  })
+
+  on('tool.call', { tool: 'Edit' }, async ($, e, next) => {
+    if (isEngineAgentValue(await $.env.get('VIBE_HOOK_URL'))) return next(e)
+    const dir = await $.env.get('CLAUDE_PROJECT_DIR')
+    return isEngineOwnedPath(dir, e.file_path) ? blocked($.plugin.name) : next(e)
+  }).catch(($, e, next) => (next.called ? next(e) : failed($.plugin.name)))
+
+  on('tool.call', { tool: 'Write' }, async ($, e, next) => {
+    if (isEngineAgentValue(await $.env.get('VIBE_HOOK_URL'))) return next(e)
+    const dir = await $.env.get('CLAUDE_PROJECT_DIR')
+    return isEngineOwnedPath(dir, e.file_path) ? blocked($.plugin.name) : next(e)
+  }).catch(($, e, next) => (next.called ? next(e) : failed($.plugin.name)))
+
+  on('tool.call', { tool: 'NotebookEdit' }, async ($, e, next) => {
+    if (isEngineAgentValue(await $.env.get('VIBE_HOOK_URL'))) return next(e)
+    const dir = await $.env.get('CLAUDE_PROJECT_DIR')
+    return isEngineOwnedPath(dir, e.notebook_path) ? blocked($.plugin.name) : next(e)
+  }).catch(($, e, next) => (next.called ? next(e) : failed($.plugin.name)))
+
+  on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
+    if (isEngineAgentValue(await $.env.get('VIBE_HOOK_URL'))) return next(e)
+    const dir = await $.env.get('CLAUDE_PROJECT_DIR')
+    return bashTouchesEngineOwned(dir, e.command) ? blocked($.plugin.name) : next(e)
+  }).catch(($, e, next) => (next.called ? next(e) : failed($.plugin.name)))
 }
 
