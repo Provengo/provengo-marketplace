@@ -28,6 +28,7 @@ test('parseStopCount is 0 only when the output says nothing was running', () => 
   eq(parseStopCount('No engines running.', true), 0)
   eq(parseStopCount('Stopped /a\nStopped /b', true), 2)
   eq(parseStopCount('Stopped /a\n/b: was not running', true), 1)
+  eq(parseStopCount('/a: was not running\n/b: was not running', true), 0)
   eq(parseStopCount('Engine stopped', false), 1)
   eq(parseStopCount('Engine was not running', false), 0)
   eq(parseStopCount('something drifted', false), undefined)

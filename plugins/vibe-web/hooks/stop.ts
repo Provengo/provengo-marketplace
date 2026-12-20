@@ -12,7 +12,9 @@ export function parseStopCount(stdout: string, all: boolean): number | undefined
   if (all) {
     const stopped = lines.filter(l => l.startsWith('Stopped ')).length
     if (stopped > 0) return stopped
-    return lines.includes('No engines running.') ? 0 : undefined
+    if (lines.includes('No engines running.')) return 0
+    // Every registry entry was stale: nothing was stopped.
+    return lines.some(l => l.endsWith(': was not running')) ? 0 : undefined
   }
   if (lines.includes('Engine stopped')) return 1
   return lines.includes('Engine was not running') ? 0 : undefined
