@@ -178,3 +178,14 @@ export function readinessFromProbe(
 export function npmLsArgv(platform: string): string[] {
   return hostArgv(platform, ['npm', 'ls', '-g', '@provengo/vibe-testing', '--json', '--depth=0'])
 }
+
+/** Fire-and-forget: submit the typed request as a real prompt. Empty submits nothing; failures never escape. */
+export function submitRequest(submit: (text: string) => Promise<unknown>, request: string): void {
+  const trimmed = request.trim()
+  if (!trimmed) return
+  try {
+    void Promise.resolve(submit(trimmed)).catch(() => {})
+  } catch {
+    // A synchronous throw from submit is swallowed the same way.
+  }
+}

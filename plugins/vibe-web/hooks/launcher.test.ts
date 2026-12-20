@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { executeLaunch, parseCommandArgs, planLaunch } from './launcher'
+import { executeLaunch, parseCommandArgs, planLaunch, submitRequest } from './launcher'
 
 const ready = { ready: true }
 
@@ -278,4 +278,25 @@ test('a launch clears stale guidance first', async () => {
   await executeLaunch(x.s, args)
   expect(x.calls[0]).toBe('store')
   expect(x.stored).toEqual([''])
+})
+
+test('submitRequest: submits the trimmed request once', () => {
+  const calls: string[] = []
+  submitRequest((t) => { calls.push(t); return Promise.resolve() }, '  scan it  ')
+  expect(calls).toEqual(['scan it'])
+})
+
+test('submitRequest: empty or whitespace request submits nothing', () => {
+  const calls: string[] = []
+  const submit = (t: string) => { calls.push(t); return Promise.resolve() }
+  submitRequest(submit, '')
+  submitRequest(submit, '   \n ')
+  expect(calls).toEqual([])
+})
+
+test('submitRequest: a rejected submit does not throw or leak', async () => {
+  expect(() => submitRequest(() => Promise.reject(new Error('boom')), 'x')).not.toThrow()
+  expect(() => submitRequest(() => { throw new Error('sync') }, 'x')).not.toThrow()
+  await Promise.resolve()
+  await Promise.resolve()
 })

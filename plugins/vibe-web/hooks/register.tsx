@@ -4,7 +4,7 @@ import { parseStopArgs, parseStopCount, stopMessage } from './stop'
 import { isMainTurn, isPluginOrigin, mirrorPost } from './mirror'
 
 import { bashTouchesEngineOwned, isEngineAgentValue, isEngineOwnedPath } from './guard'
-import { executeLaunch, npmLsArgv, parseCommandArgs, planLaunch, readinessFromProbe } from './launcher'
+import { executeLaunch, npmLsArgv, parseCommandArgs, planLaunch, readinessFromProbe, submitRequest } from './launcher'
 import type { EngineProbe } from './launcher'
 import { registerPane, STALE_BANNER } from './pane'
 import { probeTerms, startTermsPoll } from './terms'
@@ -223,8 +223,9 @@ export const register: Register = on => {
     } catch {
       // The live link keeps running even if the pane could not open.
     }
-    // The typed request reaches the session verbatim as a hidden message.
-    return { text: staleNow ? `${STALE_BANNER}\n\n${text}` : text, context: request ? [request] : undefined }
+    // The typed request becomes a real prompt so the session acts on it (fire-and-forget).
+    submitRequest((t) => $.prompt.submit({ text: t }), request)
+    return { text: staleNow ? `${STALE_BANNER}\n\n${text}` : text }
   })
 
   on('turn.complete', async ($, e, next) => {
