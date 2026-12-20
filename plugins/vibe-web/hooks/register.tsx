@@ -20,6 +20,12 @@ const GUIDANCE = { plugin: 'vibe-web', key: 'guidance' } as const
 const BOUND = { plugin: 'vibe-web', key: 'boundDir' } as const
 const SECTION_ID = 'vibe-web:assistant'
 
+// The host may strip the prompt.compose hook, so the launch-fetched guidance rides in front of the driven request.
+export function withGuidance(guidance: string | undefined, request: string): string {
+  if (typeof guidance !== 'string' || guidance.trim() === '') return request
+  return `${guidance}\n\n----- The person's request -----\n${request}`
+}
+
 // One live watch client per session; a second /pvg-vibe-web stops and replaces it.
 let watchHandle: WatchHandle | undefined
 // The terms poller lives and dies with the watch handle.
@@ -230,12 +236,17 @@ export const register: Register = on => {
     // (onSubmit, above). Surface a failure instead of hiding it, so a silent drop is visible.
     const defer = (globalThis as unknown as { setTimeout(fn: () => void, ms: number): unknown }).setTimeout
     defer(() => {
-      submitRequest(
-        (t) => $.prompt.submit({ text: t }).catch((err) => {
-          void $.ui.toast(`vibe-web: couldn't start working on your request — ${String(err)}`)
-        }),
-        request,
-      )
+      void (async () => {
+        // Read inside the callback: the guidance is stored by executeLaunch before this runs, and read late stays current.
+        const { value } = await $.state.get(GUIDANCE).catch(() => ({ value: undefined }))
+        const guidance = typeof value === 'string' ? value : undefined
+        submitRequest(
+          (t) => $.prompt.submit({ text: t }).catch((err) => {
+            void $.ui.toast(`vibe-web: couldn't start working on your request — ${String(err)}`)
+          }),
+          request === '' ? request : withGuidance(guidance, request),
+        )
+      })()
     }, 0)
     return { text: staleNow ? `${STALE_BANNER}\n\n${text}` : text }
   })
