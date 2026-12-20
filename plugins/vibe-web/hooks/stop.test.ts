@@ -42,4 +42,8 @@ test('an unknown count on exit 0 still reports stopped', () => {
 test('stopMessage for --all', () => {
   eq(stopMessage({ all: true, exitCode: 0, count: 3 }), 'Shut down 3 Vibe-testing engine(s).')
   eq(stopMessage({ all: true, exitCode: 0, count: 0 }), 'No Vibe-testing backend is running.')
+  eq(
+    stopMessage({ all: true, exitCode: 2 }),
+    'A test is running on at least one engine; that one was not stopped. Re-run `/pvg-vibe-stop --all --force` to stop it anyway.',
+  )
 })
