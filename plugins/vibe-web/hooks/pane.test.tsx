@@ -140,6 +140,23 @@ test('a stored pane-v1 value is declined after the shape bump and the initial vi
   expect(out).toContain('Open a project with /pvg-vibe-web.')
 })
 
+test('a connected pane with a url always shows the page link, even with needs and suites', async ($, on) => {
+  const suite = { id: 's1', title: 'Checkout flow', status: 'running' } as const
+  const out = await shown($, on, { view: view({ needsYou: [NEED], suites: [suite] }), connected: true, termsAccepted: true, pageUrl: 'http://127.0.0.1:4517' })
+  expect(out).toContain('Open the page: http://127.0.0.1:4517')
+  expect(out).toContain('Approve the login plan')
+})
+
+test('no page link when not connected', async ($, on) => {
+  const out = await shown($, on, { view: view({ workingNow: 1 }), connected: false, pageUrl: 'http://127.0.0.1:4517' })
+  expect(out).not.toContain('Open the page')
+})
+
+test('no page link without a url', async ($, on) => {
+  const out = await shown($, on, { view: view({ workingNow: 1 }), connected: true })
+  expect(out).not.toContain('Open the page')
+})
+
 test('engineStale shows the restart banner', async ($, on) => {
   const out = await shown($, on, { view: UNBOUND_VIEW, connected: true, engineStale: true })
   expect(out).toContain('Vibe-testing was updated — fully quit and relaunch Claude Code to finish. /clear is not enough.')
