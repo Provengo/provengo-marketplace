@@ -54,10 +54,12 @@ export const registerPane = (on: On): void => {
     const isEmpty = view.suites.length === 0 && needs.length === 0 && view.workingNow === 0
     // Header, working line and chrome take a few rows; the rest is for the lists.
     const room = Math.max(1, (e.viewport?.rows ?? 24) - 5 - (engineStale === true ? 3 : 0))
-    // Needs-you lines (plus their heading) and suite lines together stay within the room.
-    const avail = room - (needs.length > 0 ? 1 : 0)
-    const shownNeeds = needs.slice(0, Math.max(0, avail))
-    const shownSuites = view.suites.slice(0, Math.max(0, avail - shownNeeds.length))
+    // Each need draws two rows (a one-line label and its Yes/No), so reserve both: a long
+    // label must never push its buttons past the pane's bottom on a short terminal.
+    const NEED_ROWS = 2
+    const heading = needs.length > 0 ? 1 : 0
+    const shownNeeds = needs.slice(0, Math.max(0, Math.floor((room - heading) / NEED_ROWS)))
+    const shownSuites = view.suites.slice(0, Math.max(0, room - heading - shownNeeds.length * NEED_ROWS))
 
     const answer = (need: PaneNeed, action: AnswerAction) =>
       answerNeed(need, action, { connected, send: sendWatchCommand, toast: t => $.ui.toast(t) })
@@ -102,7 +104,7 @@ export const registerPane = (on: On): void => {
         {shownNeeds.length > 0 && <Text bold>Needs you</Text>}
         {shownNeeds.map(n => (
           <Box key={n.id} flexDirection="column">
-            <Text>{n.label}</Text>
+            <Text wrap="truncate-end">{n.label}</Text>
             {buttons(n)}
           </Box>
         ))}
