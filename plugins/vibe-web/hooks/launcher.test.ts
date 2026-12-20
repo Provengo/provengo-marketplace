@@ -316,3 +316,53 @@ test('cwdStateOf: any entry besides .vibe is nonempty', () => {
   expect(cwdStateOf(false, ['.vibe', 'README.md'])).toBe('nonempty')
   expect(cwdStateOf(false, ['README.md'])).toBe('nonempty')
 })
+
+import { executeRebind, shouldRebind } from './launcher'
+
+test('shouldRebind: needs all four inputs', () => {
+  const all = { cwd: '/p', sessionId: 's1', hasDiscovery: true, engineLive: true }
+  expect(shouldRebind(all)).toBe(true)
+  expect(shouldRebind({ ...all, cwd: '' })).toBe(false)
+  expect(shouldRebind({ ...all, sessionId: undefined })).toBe(false)
+  expect(shouldRebind({ ...all, sessionId: '' })).toBe(false)
+  expect(shouldRebind({ ...all, hasDiscovery: false })).toBe(false)
+  expect(shouldRebind({ ...all, engineLive: false })).toBe(false)
+})
+
+const rebindArgs = { projectDir: '/p', sessionId: 's1', platform: 'linux', env: { A: 'b' }, found: { port: 4517, token: 'tok' } }
+const mkSeams = (o: { run?: () => Promise<{ exitCode: number; stdout: string; stderr: string }>; g?: () => Promise<{ ok: boolean; status: number; text: string }> }) => {
+  const calls = { run: [] as unknown[], guid: [] as unknown[], stored: [] as string[] }
+  const seams = {
+    run: async (argv: readonly string[], env?: Record<string, string>) => {
+      calls.run.push([argv, env])
+      return o.run ? o.run() : { exitCode: 0, stdout: '', stderr: '' }
+    },
+    readFile: async () => '',
+    fetchGuidance: async (url: string, token: string) => {
+      calls.guid.push([url, token])
+      return o.g ? o.g() : { ok: true, status: 200, text: 'RULES' }
+    },
+    storeGuidance: async (t: string) => { calls.stored.push(t) },
+  }
+  return { seams, calls }
+}
+
+test('executeRebind: binds, fetches guidance with token, stores it', async () => {
+  const { seams, calls } = mkSeams({})
+  await executeRebind(seams, rebindArgs)
+  expect(calls.run).toEqual([[['vibe-engine', 'bind', '--session', 's1', '--project', '/p'], { A: 'b' }]])
+  expect(calls.guid).toEqual([['http://127.0.0.1:4517/api/session/guidance', 'tok']])
+  expect(calls.stored).toEqual(['RULES'])
+})
+
+test('executeRebind: guidance not ok stores empty', async () => {
+  const { seams, calls } = mkSeams({ g: async () => ({ ok: false, status: 404, text: '' }) })
+  await executeRebind(seams, rebindArgs)
+  expect(calls.stored).toEqual([''])
+})
+
+test('executeRebind: run throwing resolves and stores empty', async () => {
+  const { seams, calls } = mkSeams({ run: async () => { throw new Error('boom') } })
+  await executeRebind(seams, rebindArgs)
+  expect(calls.stored).toEqual([''])
+})

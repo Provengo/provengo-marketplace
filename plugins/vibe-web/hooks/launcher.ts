@@ -195,3 +195,41 @@ export function cwdStateOf(hasVibeJson: boolean, entries: string[]): 'empty' | '
   if (hasVibeJson) return 'project'
   return entries.filter((e) => e !== '.vibe').length === 0 ? 'empty' : 'nonempty'
 }
+
+// Auto-rebind is allowed only with a folder, a session id, a discovery file and a live engine.
+export function shouldRebind(input: {
+  cwd: string
+  sessionId?: string
+  hasDiscovery: boolean
+  engineLive: boolean
+}): boolean {
+  return input.cwd !== '' && !!input.sessionId && input.hasDiscovery && input.engineLive
+}
+
+// Reconnects this session to an already-running engine. Never throws; guidance ends '' on any failure.
+export async function executeRebind(
+  seams: LaunchSeams,
+  args: {
+    projectDir: string
+    sessionId: string
+    platform: string
+    env: Record<string, string>
+    found: { port: number; token: string }
+  },
+): Promise<void> {
+  try {
+    await seams.run(
+      hostArgv(args.platform, ['vibe-engine', 'bind', '--session', args.sessionId, '--project', args.projectDir]),
+      args.env,
+    )
+    const g = await seams.fetchGuidance(`${pageUrl(args.found.port)}/api/session/guidance`, args.found.token)
+    if (g.ok && g.text.trim() !== '') await seams.storeGuidance(g.text)
+    else await seams.storeGuidance('')
+  } catch {
+    try {
+      await seams.storeGuidance('')
+    } catch {
+      // best-effort
+    }
+  }
+}

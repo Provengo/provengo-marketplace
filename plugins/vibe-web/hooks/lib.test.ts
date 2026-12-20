@@ -126,3 +126,12 @@ test('parseDiscovery: a file without version still parses port and token', async
   expect(d?.token).toBe('t')
   expect(d?.version).toBeUndefined()
 })
+import { probeHealth } from './lib'
+
+test('probeHealth: true only on ok, hits /api/health', async () => {
+  const urls: string[] = []
+  expect(await probeHealth(async (u) => { urls.push(u); return { ok: true, status: 200 } }, 'http://x:1')).toBe(true)
+  expect(urls).toEqual(['http://x:1/api/health'])
+  expect(await probeHealth(async () => ({ ok: false, status: 500 }), 'http://x:1')).toBe(false)
+  expect(await probeHealth(async () => { throw new Error('down') }, 'http://x:1')).toBe(false)
+})

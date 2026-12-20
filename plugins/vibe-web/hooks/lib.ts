@@ -124,3 +124,15 @@ export async function readDiscovery(
     return null
   }
 }
+
+// True only when `${url}/api/health` answers ok; any failure or throw is false.
+export async function probeHealth(
+  fetchSeam: (url: string) => Promise<{ ok: boolean; status: number }>,
+  url: string,
+): Promise<boolean> {
+  try {
+    return Boolean((await fetchSeam(url + '/api/health')).ok)
+  } catch {
+    return false
+  }
+}
