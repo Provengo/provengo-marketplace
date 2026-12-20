@@ -1,10 +1,10 @@
 import type { CoreEngineInterface, Register } from 'claude-code'
-import { hostArgv, isEngineStale, pageUrl, readDiscovery } from './lib'
+import { hostArgv, isEngineStale, pageUrl, probeHealth, readDiscovery } from './lib'
 import { parseStopArgs, parseStopCount, stopMessage } from './stop'
 import { isMainTurn, isPluginOrigin, mirrorPost } from './mirror'
 
 import { bashTouchesEngineOwned, isEngineAgentValue, isEngineOwnedPath } from './guard'
-import { cwdStateOf, executeLaunch, npmLsArgv, parseCommandArgs, planLaunch, readinessFromProbe, submitRequest } from './launcher'
+import { cwdStateOf, executeLaunch, executeRebind, npmLsArgv, parseCommandArgs, planLaunch, readinessFromProbe, shouldRebind, submitRequest } from './launcher'
 import type { EngineProbe } from './launcher'
 import { registerBand } from './band'
 import { registerPane, STALE_BANNER } from './pane'
@@ -58,9 +58,106 @@ async function postMirror(
   }
 }
 
+// Open the pane and keep a live link to the engine (a replaces-the-previous-one operation).
+async function attachLiveLink(
+  $: CoreEngineInterface,
+  args: {
+    projectDir: string
+    sessionId: string | undefined
+    found: { port: number; token: string; version?: string } | null
+    launchedWithRequest: boolean
+  },
+): Promise<{ staleNow: boolean }> {
+  const { projectDir, found } = args
+  await $.state.set(BOUND, projectDir)
+  watchHandle?.stop()
+  termsPoll?.stop()
+  termsPoll = undefined
+  stalePoll?.stop()
+  stalePoll = undefined
+  setActiveWatch(null)
+  const url = found ? pageUrl(found.port) : undefined
+  await setPaneFacts($, {
+    pageUrl: url,
+    termsAccepted: undefined,
+    launchedWithRequest: args.launchedWithRequest,
+    engineStale: undefined, // every launch starts clean
+  })
+  let staleNow = false
+  if (url && found) {
+    const timerApi = globalThis as unknown as {
+      setTimeout(fn: () => void, ms: number): unknown
+      clearTimeout(id: unknown): void
+    }
+    termsPoll = startTermsPoll({
+      probe: () =>
+        probeTerms(async u => {
+          const r = await $.http.fetch(u)
+          return { ok: r.ok, status: r.status, text: r.text }
+        }, url),
+      onResult: accepted => void setPaneFacts($, { termsAccepted: accepted }),
+      intervalMs: TERMS_POLL_MS,
+      setTimeout: (fn, ms) => timerApi.setTimeout(fn, ms),
+      clearTimeout: id => timerApi.clearTimeout(id),
+    })
+    // The attached MCP is frozen at its build; an engine newer than that needs a full restart.
+    const checkStale = async (): Promise<boolean | undefined> => {
+      const sessionVersion = await probeAttach(
+        async (u, init) => {
+          const r = await $.http.fetch(u, init)
+          return { ok: r.ok, status: r.status, text: r.text }
+        },
+        url,
+        found.token,
+      )
+      // Unknown (no attach data) must not decide anything either way.
+      if (sessionVersion === undefined) return undefined
+      // Re-read discovery: a rebuilt engine rewrites it with its new version.
+      const fresh = await readDiscovery(projectDir, $).catch(() => null)
+      return isEngineStale({ engineVersion: fresh?.version ?? found.version, sessionVersion })
+    }
+    staleNow = (await checkStale().catch(() => undefined)) === true
+    await setPaneFacts($, { engineStale: staleNow })
+    stalePoll = startStalePoll({
+      check: checkStale,
+      onResult: stale => void setPaneFacts($, { engineStale: stale }),
+      intervalMs: TERMS_POLL_MS,
+      setTimeout: (fn, ms) => timerApi.setTimeout(fn, ms),
+      clearTimeout: id => timerApi.clearTimeout(id),
+    })
+  }
+  watchHandle = startWatch($, {
+    sessionId: args.sessionId,
+    // A message typed on the page: enter it in this session. It re-enters prompt.submit as
+    // plugin-origin, which the mirror hook skips, so it is never echoed back to the page.
+    onSubmit: async item => {
+      try {
+        await $.prompt.submit({ text: item.text })
+      } catch {
+        // A refused or failed injection must not surface as an unhandled rejection.
+      }
+    },
+    onError: message => {
+      try {
+        void $.ui.toast(message)
+      } catch {
+        // A toast that cannot show must not break the live link.
+      }
+    },
+  })
+  setActiveWatch(watchHandle)
+  try {
+    await $.ui.open({ id: 'vibe-web', title: 'Vibe-testing' })
+  } catch {
+    // The live link keeps running even if the pane could not open.
+  }
+  return { staleNow }
+}
+
 export const register: Register = on => {
   registerPane(on)
   registerBand(on)
+
   on('session.start', async ($, e, next) => {
     await $.command.register({
       name: 'pvg-vibe-web',
@@ -70,6 +167,41 @@ export const register: Register = on => {
       name: 'pvg-vibe-stop',
       description: 'Shut down the Vibe-testing backend',
     })
+    // Auto-rebind a resumed/new session to a live engine in this folder. Fail-closed: any gap means no rebind.
+    try {
+      const env = await $.process.hookEnv()
+      const cwd = env.CLAUDE_PROJECT_DIR ?? ''
+      const sessionId = env.CLAUDE_CODE_SESSION_ID
+      const hasDiscovery = cwd !== '' && (await $.fs.exists(`${cwd}/.vibe/engine.json`))
+      if (!hasDiscovery) return next(e)
+      const found = await readDiscovery(cwd, $).catch(() => null)
+      if (!found) return next(e)
+      const engineLive = await probeHealth(
+        (u) => $.http.fetch(u).then((r) => ({ ok: r.ok, status: r.status })),
+        pageUrl(found.port),
+      )
+      if (!shouldRebind({ cwd, sessionId, hasDiscovery: true, engineLive })) return next(e)
+      const platform =
+        (globalThis as { process?: { platform?: string } }).process?.platform ??
+        (/^[A-Za-z]:[\\/]/.test(cwd) ? 'win32' : 'linux')
+      await executeRebind(
+        {
+          run: (argv, runEnv) => $.process.run(argv, runEnv ? { env: runEnv } : undefined),
+          readFile: (p) => $.fs.read(p) as Promise<string>,
+          fetchGuidance: async (url, token) => {
+            const r = await $.http.fetch(url, { headers: { Authorization: `Bearer ${token}` } })
+            return { ok: r.ok, status: r.status, text: r.text }
+          },
+          storeGuidance: async (g) => {
+            await $.state.set(GUIDANCE, g)
+          },
+        },
+        { projectDir: cwd, sessionId: sessionId as string, platform, env, found },
+      )
+      await attachLiveLink($, { projectDir: cwd, sessionId, found, launchedWithRequest: false })
+    } catch {
+      // Fail-closed: the session starts normally.
+    }
     return next(e)
   })
 
@@ -145,93 +277,16 @@ export const register: Register = on => {
       },
       { projectDir: plan.projectDir, sessionId: env.CLAUDE_CODE_SESSION_ID as string, platform, env },
     )
-    // Open the pane and keep a live link to the engine (a second run replaces the first).
-    await $.state.set(BOUND, plan.projectDir)
-    watchHandle?.stop()
-    termsPoll?.stop()
-    termsPoll = undefined
-    stalePoll?.stop()
-    stalePoll = undefined
-    setActiveWatch(null)
     // The request is the typed instruction; the pane's idle cue depends on whether there is one.
     const request = plan.instruction.trim()
     // executeLaunch returns only text, so read the port from discovery; without it, skip URL and poller.
     const found = await readDiscovery(plan.projectDir, $).catch(() => null)
-    const url = found ? pageUrl(found.port) : undefined
-    await setPaneFacts($, {
-      pageUrl: url,
-      termsAccepted: undefined,
-      launchedWithRequest: request !== '',
-      engineStale: undefined, // every launch starts clean
-    })
-    let staleNow = false
-    if (url && found) {
-      const timerApi = globalThis as unknown as {
-        setTimeout(fn: () => void, ms: number): unknown
-        clearTimeout(id: unknown): void
-      }
-      termsPoll = startTermsPoll({
-        probe: () =>
-          probeTerms(async u => {
-            const r = await $.http.fetch(u)
-            return { ok: r.ok, status: r.status, text: r.text }
-          }, url),
-        onResult: accepted => void setPaneFacts($, { termsAccepted: accepted }),
-        intervalMs: TERMS_POLL_MS,
-        setTimeout: (fn, ms) => timerApi.setTimeout(fn, ms),
-        clearTimeout: id => timerApi.clearTimeout(id),
-      })
-      // The attached MCP is frozen at its build; an engine newer than that needs a full restart.
-      const checkStale = async (): Promise<boolean | undefined> => {
-        const sessionVersion = await probeAttach(
-          async (u, init) => {
-            const r = await $.http.fetch(u, init)
-            return { ok: r.ok, status: r.status, text: r.text }
-          },
-          url,
-          found.token,
-        )
-        // Unknown (no attach data) must not decide anything either way.
-        if (sessionVersion === undefined) return undefined
-        // Re-read discovery: a rebuilt engine rewrites it with its new version.
-        const fresh = await readDiscovery(plan.projectDir, $).catch(() => null)
-        return isEngineStale({ engineVersion: fresh?.version ?? found.version, sessionVersion })
-      }
-      staleNow = (await checkStale().catch(() => undefined)) === true
-      await setPaneFacts($, { engineStale: staleNow })
-      stalePoll = startStalePoll({
-        check: checkStale,
-        onResult: stale => void setPaneFacts($, { engineStale: stale }),
-        intervalMs: TERMS_POLL_MS,
-        setTimeout: (fn, ms) => timerApi.setTimeout(fn, ms),
-        clearTimeout: id => timerApi.clearTimeout(id),
-      })
-    }
-    watchHandle = startWatch($, {
+    const { staleNow } = await attachLiveLink($, {
+      projectDir: plan.projectDir,
       sessionId: env.CLAUDE_CODE_SESSION_ID,
-      // A message typed on the page: enter it in this session. It re-enters prompt.submit as
-      // plugin-origin, which the mirror hook skips, so it is never echoed back to the page.
-      onSubmit: async item => {
-        try {
-          await $.prompt.submit({ text: item.text })
-        } catch {
-          // A refused or failed injection must not surface as an unhandled rejection.
-        }
-      },
-      onError: message => {
-        try {
-          void $.ui.toast(message)
-        } catch {
-          // A toast that cannot show must not break the live link.
-        }
-      },
+      found,
+      launchedWithRequest: request !== '',
     })
-    setActiveWatch(watchHandle)
-    try {
-      await $.ui.open({ id: 'vibe-web', title: 'Vibe-testing' })
-    } catch {
-      // The live link keeps running even if the pane could not open.
-    }
     // A submit made inline here — while the command's own turn is still active — never starts a
     // turn: $.prompt.submit starts one only once the session is idle. Defer to a macrotask so it
     // runs after this hook returns, the same idle moment the page-message path submits from
