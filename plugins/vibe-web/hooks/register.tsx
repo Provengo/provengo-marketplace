@@ -224,8 +224,19 @@ export const register: Register = on => {
     } catch {
       // The live link keeps running even if the pane could not open.
     }
-    // The typed request becomes a real prompt so the session acts on it (fire-and-forget).
-    submitRequest((t) => $.prompt.submit({ text: t }), request)
+    // A submit made inline here — while the command's own turn is still active — never starts a
+    // turn: $.prompt.submit starts one only once the session is idle. Defer to a macrotask so it
+    // runs after this hook returns, the same idle moment the page-message path submits from
+    // (onSubmit, above). Surface a failure instead of hiding it, so a silent drop is visible.
+    const defer = (globalThis as unknown as { setTimeout(fn: () => void, ms: number): unknown }).setTimeout
+    defer(() => {
+      submitRequest(
+        (t) => $.prompt.submit({ text: t }).catch((err) => {
+          void $.ui.toast(`vibe-web: couldn't start working on your request — ${String(err)}`)
+        }),
+        request,
+      )
+    }, 0)
     return { text: staleNow ? `${STALE_BANNER}\n\n${text}` : text }
   })
 
