@@ -52,6 +52,8 @@ export interface PaneState {
   pageUrl?: string
   termsAccepted?: boolean
   launchedWithRequest?: boolean
+  // The attached MCP is older than the running engine: only a full Claude Code restart fixes it.
+  engineStale?: boolean
 }
 
 // What the pane shows before a project is bound.

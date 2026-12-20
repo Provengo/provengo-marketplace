@@ -1,5 +1,5 @@
 import type { CoreEngineInterface, Register } from 'claude-code'
-import { hostArgv, pageUrl, readDiscovery } from './lib'
+import { hostArgv, isEngineStale, pageUrl, readDiscovery } from './lib'
 import { parseStopArgs, parseStopCount, stopMessage } from './stop'
 import { isMainTurn, isPluginOrigin, mirrorPost } from './mirror'
 
@@ -8,6 +8,8 @@ import { executeLaunch, npmLsArgv, parseCommandArgs, planLaunch, readinessFromPr
 import type { EngineProbe } from './launcher'
 import { registerPane } from './pane'
 import { probeTerms, startTermsPoll } from './terms'
+import { probeAttach, startStalePoll } from './stale'
+import { STALE_BANNER } from './pane'
 import { setActiveWatch, setPaneFacts, startWatch } from './watch'
 import type { WatchHandle } from './watch'
 
@@ -23,6 +25,7 @@ const SECTION_ID = 'vibe-web:assistant'
 let watchHandle: WatchHandle | undefined
 // The terms poller lives and dies with the watch handle.
 let termsPoll: { stop(): void } | undefined
+let stalePoll: { stop(): void } | undefined
 const TERMS_POLL_MS = 3000
 
 // Tolerant post to the page: any failure (no engine, rejection, non-2xx) is swallowed.
@@ -139,6 +142,8 @@ export const register: Register = on => {
     watchHandle?.stop()
     termsPoll?.stop()
     termsPoll = undefined
+    stalePoll?.stop()
+    stalePoll = undefined
     setActiveWatch(null)
     // The request is the typed instruction; the pane's idle cue depends on whether there is one.
     const request = plan.instruction.trim()
@@ -150,7 +155,8 @@ export const register: Register = on => {
       termsAccepted: undefined,
       launchedWithRequest: request !== '',
     })
-    if (url) {
+    let staleNow = false
+    if (url && found) {
       const timerApi = globalThis as unknown as {
         setTimeout(fn: () => void, ms: number): unknown
         clearTimeout(id: unknown): void
@@ -162,6 +168,28 @@ export const register: Register = on => {
             return { ok: r.ok, status: r.status, text: r.text }
           }, url),
         onResult: accepted => void setPaneFacts($, { termsAccepted: accepted }),
+        intervalMs: TERMS_POLL_MS,
+        setTimeout: (fn, ms) => timerApi.setTimeout(fn, ms),
+        clearTimeout: id => timerApi.clearTimeout(id),
+      })
+      // The attached MCP is frozen at its build; an engine newer than that needs a full restart.
+      const checkStale = async (): Promise<boolean> => {
+        const sessionVersion = await probeAttach(
+          async (u, init) => {
+            const r = await $.http.fetch(u, init)
+            return { ok: r.ok, status: r.status, text: r.text }
+          },
+          url,
+          found.token,
+        )
+        const fresh = await readDiscovery(plan.projectDir, $).catch(() => null)
+        return isEngineStale({ engineVersion: fresh?.version ?? found.version, sessionVersion })
+      }
+      staleNow = await checkStale().catch(() => false)
+      await setPaneFacts($, { engineStale: staleNow })
+      stalePoll = startStalePoll({
+        check: checkStale,
+        onResult: stale => void setPaneFacts($, { engineStale: stale }),
         intervalMs: TERMS_POLL_MS,
         setTimeout: (fn, ms) => timerApi.setTimeout(fn, ms),
         clearTimeout: id => timerApi.clearTimeout(id),
@@ -193,7 +221,7 @@ export const register: Register = on => {
       // The live link keeps running even if the pane could not open.
     }
     // The typed request reaches the session verbatim as a hidden message.
-    return { text, context: request ? [request] : undefined }
+    return { text: staleNow ? `${STALE_BANNER}\n\n${text}` : text, context: request ? [request] : undefined }
   })
 
   on('turn.complete', async ($, e, next) => {

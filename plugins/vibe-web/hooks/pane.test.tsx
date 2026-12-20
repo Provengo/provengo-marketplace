@@ -139,3 +139,18 @@ test('a stored pane-v1 value is declined after the shape bump and the initial vi
   expect(out).not.toContain('STALE-V1-LABEL')
   expect(out).toContain('Open a project with /pvg-vibe-web.')
 })
+
+test('engineStale shows the restart banner', async ($, on) => {
+  const out = await shown($, on, { view: UNBOUND_VIEW, connected: true, engineStale: true })
+  expect(out).toContain('Vibe-testing was updated — fully quit and relaunch Claude Code to finish. /clear is not enough.')
+})
+
+test('engineStale false shows no banner', async ($, on) => {
+  const out = await shown($, on, { view: UNBOUND_VIEW, connected: true, engineStale: false })
+  expect(out).not.toContain('relaunch')
+})
+
+test('engineStale undefined shows no banner', async ($, on) => {
+  const out = await shown($, on, { view: UNBOUND_VIEW, connected: true })
+  expect(out).not.toContain('relaunch')
+})

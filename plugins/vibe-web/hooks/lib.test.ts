@@ -3,8 +3,10 @@ import {
   compareEngineVersion,
   engineReadiness,
   hostArgv,
+  isEngineStale,
   osOpenArgv,
   pageUrl,
+  parseDiscovery,
 } from './lib'
 
 test('compareEngineVersion: equal or newer is ok', async () => {
@@ -100,4 +102,27 @@ test('compareEngineVersion: two-part is unparseable, v-prefix and pre-release re
 
 test('isNpmLsJson: a top-level error is not a usable listing', () => {
   expect(isNpmLsJson(JSON.stringify({ error: { code: 'X' } }))).toBe(false)
+})
+
+test('isEngineStale: true only when the MCP is strictly older than the engine', async () => {
+  expect(isEngineStale({ engineVersion: '0.5.0', sessionVersion: '0.4.0' })).toBe(true)
+  expect(isEngineStale({ engineVersion: '0.5.0', sessionVersion: '0.5.0' })).toBe(false)
+  expect(isEngineStale({ engineVersion: '0.5.0', sessionVersion: '0.6.0' })).toBe(false)
+})
+
+test('isEngineStale: missing or unknown values never warn', async () => {
+  expect(isEngineStale({ engineVersion: '0.5.0', sessionVersion: undefined })).toBe(false)
+  expect(isEngineStale({ engineVersion: '0.5.0', sessionVersion: 'unknown' })).toBe(false)
+  expect(isEngineStale({ engineVersion: undefined, sessionVersion: '0.4.0' })).toBe(false)
+})
+
+test('parseDiscovery: reads the engine version when present', async () => {
+  expect(parseDiscovery('{"port":4517,"token":"t","version":"0.5.0"}')).toEqual({ port: 4517, token: 't', version: '0.5.0' })
+})
+
+test('parseDiscovery: a file without version still parses port and token', async () => {
+  const d = parseDiscovery('{"port":4517,"token":"t"}')
+  expect(d?.port).toBe(4517)
+  expect(d?.token).toBe('t')
+  expect(d?.version).toBeUndefined()
 })

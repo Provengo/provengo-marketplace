@@ -15,7 +15,7 @@ const paneAtom = atom(
 // Merge plugin-tracked facts (page URL, terms, launch request) into the pane state.
 export function setPaneFacts(
   $: WatchDollar,
-  patch: Pick<PaneState, 'pageUrl' | 'termsAccepted' | 'launchedWithRequest'>,
+  patch: Pick<PaneState, 'pageUrl' | 'termsAccepted' | 'launchedWithRequest' | 'engineStale'>,
 ): Promise<void> {
   return update($, paneAtom, s => ({ ...s, ...patch })).then(
     () => undefined,

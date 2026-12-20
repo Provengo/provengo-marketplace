@@ -91,17 +91,26 @@ export function isNpmLsJson(out: string): boolean {
   }
 }
 
-export type Discovery = { port: number; token: string }
+export type Discovery = { port: number; token: string; version?: string }
 
 // Reads `{ port, token }` out of the text of `.vibe/engine.json`; null when it is not usable.
 export function parseDiscovery(text: string): Discovery | null {
   try {
-    const found = JSON.parse(text) as { port?: unknown; token?: unknown }
+    const found = JSON.parse(text) as { port?: unknown; token?: unknown; version?: unknown }
     if (typeof found.port !== 'number' || typeof found.token !== 'string') return null
-    return { port: found.port, token: found.token }
+    const version = typeof found.version === 'string' && found.version !== '' ? found.version : undefined
+    return version === undefined ? { port: found.port, token: found.token } : { port: found.port, token: found.token, version }
   } catch {
     return null
   }
+}
+
+// True only when the attached MCP is strictly older than the running engine. A false banner is worse than none,
+// so anything missing, unknown or unparseable is not stale.
+export function isEngineStale(v: { engineVersion?: string; sessionVersion?: string }): boolean {
+  const { engineVersion, sessionVersion } = v
+  if (!engineVersion || !sessionVersion || sessionVersion === 'unknown') return false
+  return compareEngineVersion(sessionVersion, engineVersion) === 'too-old'
 }
 
 // Reads the running engine's connection details for a project; null when absent or unreadable.

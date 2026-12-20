@@ -42,12 +42,14 @@ export function idleCue(s: { pageUrl?: string; termsAccepted?: boolean; launched
     : 'Ready. Tell me which site to test (paste its URL), then what to look at, any logins, and whether to create test data first (it changes the site — use a test copy).'
 }
 
+export const STALE_BANNER = 'Vibe-testing was updated — fully quit and relaunch Claude Code to finish. /clear is not enough.'
+
 export const registerPane = (on: On): void => {
   on('ui.render', { component: 'Pane', requestId: 'vibe-web' }, async ($, e) => {
     const { Box, Button, Text } = $.ui.resolve(e)
     // Widen to PaneState: the validator types the atom from its initial value, which lacks the optional facts.
     const state: PaneState = await read($, paneAtom)
-    const { view, connected, pageUrl, termsAccepted, launchedWithRequest } = state
+    const { view, connected, pageUrl, termsAccepted, launchedWithRequest, engineStale } = state
     const needs: PaneNeed[] = view.needsYou
     const isEmpty = view.suites.length === 0 && needs.length === 0 && view.workingNow === 0
     // Header, working line and chrome take a few rows; the rest is for the lists.
@@ -80,6 +82,11 @@ export const registerPane = (on: On): void => {
     return (
       <Box flexDirection="column">
         <Text bold>{HEADERS[view.attach.mode] ?? 'Vibe-testing'}</Text>
+        {engineStale === true && (
+          <Box borderStyle="round" borderColor="yellow" paddingX={1}>
+            <Text bold color="yellow">{STALE_BANNER}</Text>
+          </Box>
+        )}
         {!connected && !isEmpty && <Text dimColor>Connecting…</Text>}
         {isEmpty && !connected && <Text dimColor>Open a project with /pvg-vibe-web.</Text>}
         {isEmpty && connected && <Text dimColor>{idleCue({ pageUrl, termsAccepted, launchedWithRequest })}</Text>}
