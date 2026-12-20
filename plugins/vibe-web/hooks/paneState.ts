@@ -13,10 +13,12 @@ export interface PaneSuite {
 
 export interface PaneNeed {
   id: string
-  kind: 'approval' | 'alert'
+  kind: 'approval' | 'alert' | 'card'
   suiteId: string | null
   title: string
   label: string
+  chatId?: string
+  cardId?: string
 }
 
 export interface AttachView {

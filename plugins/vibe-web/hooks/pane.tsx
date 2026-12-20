@@ -38,7 +38,7 @@ export function idleCue(s: { pageUrl?: string; termsAccepted?: boolean; launched
     return s.pageUrl ? `${base}: ${s.pageUrl}` : `${base}.`
   }
   return s.launchedWithRequest
-    ? "Ready — I'm working from your request. Follow along here, or answer in chat."
+    ? "Ready — I'm working from your request. Follow along here, or answer at the prompt below."
     : 'Ready. Tell me which site to test (paste its URL), then what to look at, any logins, and whether to create test data first (it changes the site — use a test copy).'
 }
 
@@ -63,6 +63,14 @@ export const registerPane = (on: On): void => {
       answerNeed(need, action, { connected, send: sendWatchCommand, toast: t => $.ui.toast(t) })
     const buttons = (n: PaneNeed) => {
       if (!canAnswerInline(n)) return <Text dimColor>Open in the page to reply</Text>
+      if (n.kind === 'card') {
+        return (
+          <Box>
+            <Button key={`${n.id}:confirm`} onPress={() => void answer(n, 'confirm')}>Yes</Button>
+            <Button key={`${n.id}:cancel`} onPress={() => void answer(n, 'cancel')}>No</Button>
+          </Box>
+        )
+      }
       return n.kind === 'approval' ? (
         <Box>
           <Button key={`${n.id}:approve`} onPress={() => void answer(n, 'approve')}>Yes</Button>

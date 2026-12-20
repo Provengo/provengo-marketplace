@@ -124,6 +124,21 @@ test('an approval need has Yes and No buttons; an alert has Dismiss and Try agai
   expect(keys).toEqual(['n1:approve', 'n1:deny', 'n2:dismiss', 'n2:retry'])
 })
 
+test('a card need has Yes and No buttons that confirm and cancel', async ($, on) => {
+  const card = { id: 'k1', kind: 'card', chatId: 'c1', cardId: 'k1', suiteId: null, title: 'Confirm', label: 'Run the login check' } as const
+  on('state.get', () => ({ value: { value: { shape: 'pane-v2', value: { view: view({ needsYou: [card] }), connected: true } }, version: 1 } }))
+  const ui = await $.ui.mount(PANE)
+  const keys = (await ui.findAll({ type: 'Button' })).map((b: { key?: string }) => b.key)
+  await ui.unmount()
+  expect(keys).toEqual(['k1:confirm', 'k1:cancel'])
+})
+
+test('the launched idle line points at the prompt, not chat', async ($, on) => {
+  const out = await shown($, on, { view: UNBOUND_VIEW, connected: true, termsAccepted: true, launchedWithRequest: true })
+  expect(out).toContain('answer at the prompt below')
+  expect(out).not.toContain('answer in chat')
+})
+
 test('pressing a button while disconnected toasts the plain message', async ($, on) => {
   const toasts = await press($, on, { view: view({ needsYou: [NEED] }), connected: false }, 'n1:approve')
   expect(toasts).toEqual(["Can't reach Vibe-testing right now."])

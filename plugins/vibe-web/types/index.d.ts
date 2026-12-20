@@ -17,7 +17,15 @@ declare module 'claude-code' {
             activity?: string
             latestRun?: { status: 'running' | 'done'; finished?: number; total?: number | null; summary?: string }
           }[]
-          needsYou: { id: string; kind: 'approval' | 'alert'; suiteId: string | null; title: string; label: string }[]
+          needsYou: {
+            id: string
+            kind: 'approval' | 'alert' | 'card'
+            suiteId: string | null
+            title: string
+            label: string
+            chatId?: string
+            cardId?: string
+          }[]
           workingNow: number
           attach: { session: boolean; pane: boolean; mode: 'engine-run' | 'mirror' | 'informational' }
         }

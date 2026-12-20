@@ -20,6 +20,17 @@ test('both current kinds can be answered inline', () => {
   expect(canAnswerInline(alert)).toBe(true)
 })
 
+const card: PaneNeed = { id: 'k1', kind: 'card', chatId: 'c1', cardId: 'k1', suiteId: null, title: 'Confirm', label: 'L' }
+
+test('a card answers with confirm or cancel by chatId and cardId', () => {
+  expect(answerCommand(card, 'confirm')).toEqual({ cmd: 'confirm', chatId: 'c1', cardId: 'k1' })
+  expect(answerCommand(card, 'cancel')).toEqual({ cmd: 'cancel', chatId: 'c1', cardId: 'k1' })
+})
+
+test('a card can be answered inline', () => {
+  expect(canAnswerInline(card)).toBe(true)
+})
+
 test('answerNeed sends the command when connected', async () => {
   const sent: object[] = []
   const toasts: string[] = []

@@ -1,9 +1,14 @@
 import type { PaneNeed } from './paneState'
 
-export type AnswerAction = 'approve' | 'deny' | 'dismiss' | 'retry'
+export type AnswerAction = 'approve' | 'deny' | 'dismiss' | 'retry' | 'confirm' | 'cancel'
 
-// The watch stdin command for one answer; `id` is the need's own id.
-export function answerCommand(need: PaneNeed, action: AnswerAction): { cmd: string; id: string } {
+// The watch stdin command for one answer. An approval/alert carries the need's own `id`; a card
+// carries `chatId` + `cardId` (the watch routes it to the chat card confirm/cancel endpoint).
+export function answerCommand(
+  need: PaneNeed,
+  action: AnswerAction,
+): { cmd: string; id: string } | { cmd: string; chatId: string | undefined; cardId: string | undefined } {
+  if (need.kind === 'card') return { cmd: action, chatId: need.chatId, cardId: need.cardId }
   return { cmd: action, id: need.id }
 }
 
@@ -11,7 +16,7 @@ export function answerCommand(need: PaneNeed, action: AnswerAction): { cmd: stri
 // Yes/No, an alert gets Dismiss/Try again). The false branch guards a future need that wants
 // free text, which stays "open in the page".
 export function canAnswerInline(need: PaneNeed): boolean {
-  return need.kind === 'approval' || need.kind === 'alert'
+  return need.kind === 'approval' || need.kind === 'alert' || need.kind === 'card'
 }
 
 export const CANT_REACH = "Can't reach Vibe-testing right now."
