@@ -300,3 +300,19 @@ test('submitRequest: a rejected submit does not throw or leak', async () => {
   await Promise.resolve()
   await Promise.resolve()
 })
+import { cwdStateOf } from './launcher'
+
+test('cwdStateOf: a vibe.json makes it a project regardless of entries', () => {
+  expect(cwdStateOf(true, ['x'])).toBe('project')
+  expect(cwdStateOf(true, [])).toBe('project')
+})
+
+test('cwdStateOf: only the engine .vibe dir (or nothing) is empty', () => {
+  expect(cwdStateOf(false, ['.vibe'])).toBe('empty')
+  expect(cwdStateOf(false, [])).toBe('empty')
+})
+
+test('cwdStateOf: any entry besides .vibe is nonempty', () => {
+  expect(cwdStateOf(false, ['.vibe', 'README.md'])).toBe('nonempty')
+  expect(cwdStateOf(false, ['README.md'])).toBe('nonempty')
+})

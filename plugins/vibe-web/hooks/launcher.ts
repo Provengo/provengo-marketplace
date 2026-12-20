@@ -189,3 +189,9 @@ export function submitRequest(submit: (text: string) => Promise<unknown>, reques
     // A synchronous throw from submit is swallowed the same way.
   }
 }
+
+/** Classifies the launch folder. The engine's own `.vibe/` directory does not make a folder non-empty. */
+export function cwdStateOf(hasVibeJson: boolean, entries: string[]): 'empty' | 'project' | 'nonempty' {
+  if (hasVibeJson) return 'project'
+  return entries.filter((e) => e !== '.vibe').length === 0 ? 'empty' : 'nonempty'
+}

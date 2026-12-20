@@ -4,7 +4,7 @@ import { parseStopArgs, parseStopCount, stopMessage } from './stop'
 import { isMainTurn, isPluginOrigin, mirrorPost } from './mirror'
 
 import { bashTouchesEngineOwned, isEngineAgentValue, isEngineOwnedPath } from './guard'
-import { executeLaunch, npmLsArgv, parseCommandArgs, planLaunch, readinessFromProbe, submitRequest } from './launcher'
+import { cwdStateOf, executeLaunch, npmLsArgv, parseCommandArgs, planLaunch, readinessFromProbe, submitRequest } from './launcher'
 import type { EngineProbe } from './launcher'
 import { registerPane, STALE_BANNER } from './pane'
 import { probeTerms, startTermsPoll } from './terms'
@@ -106,8 +106,9 @@ export const register: Register = on => {
     let cwdState: 'empty' | 'project' | 'nonempty' = 'nonempty'
     if (cwd !== '') {
       try {
-        if (await $.fs.exists(`${cwd}/vibe.json`)) cwdState = 'project'
-        else cwdState = (await $.fs.list(cwd)).length === 0 ? 'empty' : 'nonempty'
+        const hasVibeJson = await $.fs.exists(`${cwd}/vibe.json`)
+        const entries = (await $.fs.list(cwd)).map((f) => f.name)
+        cwdState = cwdStateOf(hasVibeJson, entries)
       } catch {
         cwdState = 'nonempty' // ask rather than risk polluting a folder
       }
