@@ -136,3 +136,16 @@ export async function probeHealth(
     return false
   }
 }
+
+// The engine's /api/session/guidance returns { guidance: "<markdown>" }. Unwrap to the clean
+// markdown so the stored guidance is not a JSON blob. A non-JSON body, or JSON without a string
+// `guidance` field (an older engine), is returned unchanged.
+export function unwrapGuidance(body: string): string {
+  try {
+    const parsed = JSON.parse(body) as { guidance?: unknown }
+    if (parsed && typeof parsed.guidance === 'string') return parsed.guidance
+  } catch {
+    // Not JSON: use the body verbatim.
+  }
+  return body
+}

@@ -1,11 +1,11 @@
 import type { CoreEngineInterface, Register } from 'claude-code'
-import { hostArgv, isEngineStale, pageUrl, probeHealth, readDiscovery } from './lib'
+import { hostArgv, isEngineStale, pageUrl, probeHealth, readDiscovery, unwrapGuidance } from './lib'
 import { parseStopArgs, parseStopCount, stopMessage } from './stop'
 import { isMainTurn, isPluginOrigin, mirrorPost } from './mirror'
 
 import { bashTouchesEngineOwned, isEngineAgentValue, isEngineOwnedPath } from './guard'
 import { cwdStateOf, executeLaunch, executeRebind, npmLsArgv, parseCommandArgs, planLaunch, readinessFromProbe, shouldRebind, submitRequest } from './launcher'
-import type { EngineProbe } from './launcher'
+import type { EngineProbe, LaunchSeams } from './launcher'
 import { registerBand } from './band'
 import { registerPane, STALE_BANNER } from './pane'
 import { probeTerms, startTermsPoll } from './terms'
@@ -55,6 +55,22 @@ async function postMirror(
     })
   } catch {
     // The console keeps working when the page cannot be reached.
+  }
+}
+
+// The engine seams, identical for /pvg-vibe-web (executeLaunch) and session.start (executeRebind).
+// fetchGuidance unwraps the engine's { guidance } envelope so clean markdown is stored, not a JSON blob.
+function makeSeams($: CoreEngineInterface): LaunchSeams {
+  return {
+    run: (argv, runEnv) => $.process.run(argv, runEnv ? { env: runEnv } : undefined),
+    readFile: p => $.fs.read(p) as Promise<string>,
+    fetchGuidance: async (url, token) => {
+      const r = await $.http.fetch(url, { headers: { Authorization: `Bearer ${token}` } })
+      return { ok: r.ok, status: r.status, text: unwrapGuidance(r.text) }
+    },
+    storeGuidance: async g => {
+      await $.state.set(GUIDANCE, g)
+    },
   }
 }
 
@@ -185,17 +201,7 @@ export const register: Register = on => {
         (globalThis as { process?: { platform?: string } }).process?.platform ??
         (/^[A-Za-z]:[\\/]/.test(cwd) ? 'win32' : 'linux')
       await executeRebind(
-        {
-          run: (argv, runEnv) => $.process.run(argv, runEnv ? { env: runEnv } : undefined),
-          readFile: (p) => $.fs.read(p) as Promise<string>,
-          fetchGuidance: async (url, token) => {
-            const r = await $.http.fetch(url, { headers: { Authorization: `Bearer ${token}` } })
-            return { ok: r.ok, status: r.status, text: r.text }
-          },
-          storeGuidance: async (g) => {
-            await $.state.set(GUIDANCE, g)
-          },
-        },
+        makeSeams($),
         { projectDir: cwd, sessionId: sessionId as string, platform, env, found },
       )
       await attachLiveLink($, { projectDir: cwd, sessionId, found, launchedWithRequest: false })
@@ -264,17 +270,7 @@ export const register: Register = on => {
     })
     if (plan.kind !== 'launch') return { text: plan.text }
     const text = await executeLaunch(
-      {
-        run: (argv, runEnv) => $.process.run(argv, runEnv ? { env: runEnv } : undefined),
-        readFile: p => $.fs.read(p) as Promise<string>,
-        fetchGuidance: async (url, token) => {
-          const r = await $.http.fetch(url, { headers: { Authorization: `Bearer ${token}` } })
-          return { ok: r.ok, status: r.status, text: r.text }
-        },
-        storeGuidance: async g => {
-          await $.state.set(GUIDANCE, g)
-        },
-      },
+      makeSeams($),
       { projectDir: plan.projectDir, sessionId: env.CLAUDE_CODE_SESSION_ID as string, platform, env },
     )
     // The request is the typed instruction; the pane's idle cue depends on whether there is one.

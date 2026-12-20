@@ -135,3 +135,16 @@ test('probeHealth: true only on ok, hits /api/health', async () => {
   expect(await probeHealth(async () => ({ ok: false, status: 500 }), 'http://x:1')).toBe(false)
   expect(await probeHealth(async () => { throw new Error('down') }, 'http://x:1')).toBe(false)
 })
+
+import { unwrapGuidance } from './lib'
+
+test('unwrapGuidance: unwraps the { guidance } envelope, else returns the body', () => {
+  // The real engine shape: a JSON object with a string guidance field.
+  expect(unwrapGuidance('{"guidance":"# Role\\nclean markdown"}')).toBe('# Role\nclean markdown')
+  // A plain (non-JSON) body is used verbatim.
+  expect(unwrapGuidance('plain text guidance')).toBe('plain text guidance')
+  // JSON without a string guidance field is returned unchanged.
+  expect(unwrapGuidance('{"other":1}')).toBe('{"other":1}')
+  expect(unwrapGuidance('{"guidance":123}')).toBe('{"guidance":123}')
+  expect(unwrapGuidance('')).toBe('')
+})
