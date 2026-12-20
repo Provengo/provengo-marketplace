@@ -182,6 +182,30 @@ test('engineStale false shows no banner', async ($, on) => {
   expect(out).not.toContain('relaunch')
 })
 
+const WARN = { id: 'provengo', ok: false, detail: 'Provengo is not installed.' }
+
+test('a toolWarning shows its detail and the install pointer', async ($, on) => {
+  const out = await shown($, on, { view: view({ toolWarning: WARN, workingNow: 1 }), connected: true })
+  expect(out).toContain('Provengo is not installed.')
+  expect(out).toContain('Ask me to install Provengo')
+})
+
+test('the toolWarning shows in the idle state too', async ($, on) => {
+  const out = await shown($, on, { view: view({ toolWarning: WARN }), connected: true, termsAccepted: true })
+  expect(out).toContain('Provengo is not installed.')
+  expect(out).toContain('Ready. Tell me which site to test')
+})
+
+test('a null toolWarning shows no notice', async ($, on) => {
+  const out = await shown($, on, { view: view({ toolWarning: null }), connected: true })
+  expect(out).not.toContain('Provengo')
+})
+
+test('an ok toolWarning shows no notice', async ($, on) => {
+  const out = await shown($, on, { view: view({ toolWarning: { ...WARN, ok: true } }), connected: true })
+  expect(out).not.toContain('Provengo')
+})
+
 test('engineStale undefined shows no banner', async ($, on) => {
   const out = await shown($, on, { view: UNBOUND_VIEW, connected: true })
   expect(out).not.toContain('relaunch')

@@ -27,11 +27,21 @@ export interface AttachView {
   mode: 'engine-run' | 'mirror' | 'informational'
 }
 
+// A tool-readiness warning (e.g. Provengo missing), by shape only.
+export interface ToolWarning {
+  id: string
+  ok: boolean
+  detail: string
+  hint?: string
+  guide?: { action: 'install' | 'update'; platform?: string }
+}
+
 export interface PaneView {
   suites: PaneSuite[]
   needsYou: PaneNeed[]
   workingNow: number
   attach: AttachView
+  toolWarning?: ToolWarning | null
 }
 
 export interface OutboxItem {
@@ -64,6 +74,7 @@ export const UNBOUND_VIEW: PaneView = {
   needsYou: [],
   workingNow: 0,
   attach: { session: false, pane: false, mode: 'engine-run' },
+  toolWarning: null,
 }
 
 export const paneAtom = atom(

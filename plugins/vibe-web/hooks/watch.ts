@@ -2,7 +2,7 @@ import { atom, update } from 'claude-code'
 import type { CoreEngineInterface } from 'claude-code'
 import { hostArgv } from './lib'
 import { UNBOUND_VIEW } from './paneState'
-import type { OutboxItem, PaneState, PaneView, WatchMsg } from './paneState'
+import type { OutboxItem, PaneState, PaneView, ToolWarning, WatchMsg } from './paneState'
 
 // The plugin validator only accepts an atom defined in the same file that updates it, so this
 // repeats paneState.ts's paneAtom exactly (same address, same shape): both name one stored value.
@@ -59,7 +59,22 @@ function safeView(v: unknown): PaneView {
     needsYou: Array.isArray(o.needsYou) ? o.needsYou : [],
     workingNow: typeof o.workingNow === 'number' ? o.workingNow : 0,
     attach: typeof at === 'object' && at !== null ? { ...UNBOUND_VIEW.attach, ...at } : UNBOUND_VIEW.attach,
+    toolWarning: safeWarning(o.toolWarning),
   }
+}
+
+function safeWarning(w: unknown): ToolWarning | null {
+  if (typeof w !== 'object' || w === null || Array.isArray(w)) return null
+  const o = w as Record<string, unknown>
+  if (typeof o.detail !== 'string') return null
+  const out: ToolWarning = { id: typeof o.id === 'string' ? o.id : '', ok: o.ok === true, detail: o.detail }
+  if (typeof o.hint === 'string') out.hint = o.hint
+  const g = o.guide
+  if (typeof g === 'object' && g !== null && ((g as { action?: unknown }).action === 'install' || (g as { action?: unknown }).action === 'update')) {
+    const gg = g as { action: 'install' | 'update'; platform?: unknown }
+    out.guide = typeof gg.platform === 'string' ? { action: gg.action, platform: gg.platform } : { action: gg.action }
+  }
+  return out
 }
 
 export function parseWatchLine(line: string): WatchMsg | null {

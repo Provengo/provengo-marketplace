@@ -9,6 +9,7 @@ const VIEW: PaneView = {
   needsYou: [],
   workingNow: 1,
   attach: { session: true, pane: true, mode: 'engine-run' },
+  toolWarning: null,
 }
 
 test('parseWatchLine parses state, submit and error lines', () => {
@@ -295,6 +296,21 @@ test('watch client: a state with a malformed view becomes a safe view', async ($
   expect(Array.isArray(s.view.needsYou)).toBe(true)
   expect(s.view.attach).toEqual(UNBOUND_VIEW.attach)
   expect(s.view.workingNow).toBe(0)
+  expect((s.view as PaneView).toolWarning).toBe(null)
+  h.stop()
+})
+
+test('watch client: a malformed toolWarning becomes null, a good one passes through', async ($, _on) => {
+  const host = fakeHost()
+  const d = mkDollar($, host, 's')
+  const h = startWatch(d, { onSubmit: () => {}, onError: () => {}, platform: 'linux' })
+  await settle()
+  host.out(0, '{"t":"state","view":{"toolWarning":{"detail":7}}}\n')
+  await settle()
+  expect(((await read(d, paneAtom)).view as PaneView).toolWarning).toBe(null)
+  host.out(0, '{"t":"state","view":{"toolWarning":{"id":"provengo","ok":false,"detail":"Provengo is not installed."}}}\n')
+  await settle()
+  expect(((await read(d, paneAtom)).view as PaneView).toolWarning).toEqual({ id: 'provengo', ok: false, detail: 'Provengo is not installed.' })
   h.stop()
 })
 

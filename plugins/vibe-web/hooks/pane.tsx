@@ -53,7 +53,9 @@ export const registerPane = (on: On): void => {
     const needs: PaneNeed[] = view.needsYou
     const isEmpty = view.suites.length === 0 && needs.length === 0 && view.workingNow === 0
     // Header, working line and chrome take a few rows; the rest is for the lists.
-    const room = Math.max(1, (e.viewport?.rows ?? 24) - 5 - (engineStale === true ? 3 : 0))
+    // The Provengo notice is one wrapped-truncated line plus its pointer line.
+    const warn = view.toolWarning && view.toolWarning.ok === false ? view.toolWarning : null
+    const room = Math.max(1, (e.viewport?.rows ?? 24) - 5 - (engineStale === true ? 3 : 0) - (warn ? 2 : 0))
     // Each need draws two rows (a one-line label and its Yes/No), so reserve both: a long
     // label must never push its buttons past the pane's bottom on a short terminal.
     const NEED_ROWS = 2
@@ -98,6 +100,8 @@ export const registerPane = (on: On): void => {
             <Text bold color="yellow">{STALE_BANNER}</Text>
           </Box>
         )}
+        {warn && <Text color="yellow" wrap="truncate-end">{warn.detail}</Text>}
+        {warn && <Text dimColor wrap="truncate-end">Ask me to install Provengo to build test suites.</Text>}
         {!connected && !isEmpty && <Text dimColor>Connecting…</Text>}
         {isEmpty && !connected && <Text dimColor>Open a project with /pvg-vibe-web.</Text>}
         {isEmpty && connected && <Text dimColor>{idleCue({ pageUrl, termsAccepted, launchedWithRequest })}</Text>}
