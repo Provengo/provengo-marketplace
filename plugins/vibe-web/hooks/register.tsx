@@ -1,6 +1,6 @@
 import type { CoreEngineInterface, Register } from 'claude-code'
 import { hostArgv, pageUrl, readDiscovery } from './lib'
-import { parseStopArgs, stopMessage } from './stop'
+import { parseStopArgs, parseStopCount, stopMessage } from './stop'
 import { isMainTurn, isPluginOrigin, mirrorPost } from './mirror'
 
 import { bashTouchesEngineOwned, isEngineAgentValue, isEngineOwnedPath } from './guard'
@@ -76,10 +76,7 @@ export const register: Register = on => {
     const argv = ['vibe-engine', 'stop', ...(all ? ['--all'] : ['--project', project]), ...(force ? ['--force'] : [])]
     try {
       const r = await $.process.run(hostArgv(platform, argv), { env })
-      const lines = String(r.stdout ?? '').split(/\r?\n/)
-      const count = all
-        ? lines.filter(l => l.startsWith('Stopped ')).length
-        : lines.some(l => l.trim() === 'Engine stopped') ? 1 : 0
+      const count = parseStopCount(String(r.stdout ?? ''), all)
       return { text: stopMessage({ all, exitCode: r.exitCode, project, count }) }
     } catch {
       return { text: 'Could not shut down the backend.' }
