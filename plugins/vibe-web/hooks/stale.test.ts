@@ -32,3 +32,21 @@ test('startStalePoll: reports staleness each tick and stops', async () => {
   poll.stop()
   expect(fire).toBeUndefined()
 })
+
+test('startStalePoll: an unknown result does not retract a shown banner', async () => {
+  let fire: (() => void) | undefined
+  const results: Array<boolean | undefined> = [true, undefined]
+  const seen: boolean[] = []
+  startStalePoll({
+    check: async () => results.shift(),
+    onResult: s => seen.push(s),
+    intervalMs: 10,
+    setTimeout: fn => { fire = fn; return 1 },
+    clearTimeout: () => {},
+  })
+  for (let i = 0; i < 2; i++) {
+    fire!()
+    for (let j = 0; j < 5; j++) await Promise.resolve()
+  }
+  expect(seen).toEqual([true])
+})

@@ -6,10 +6,9 @@ import { isMainTurn, isPluginOrigin, mirrorPost } from './mirror'
 import { bashTouchesEngineOwned, isEngineAgentValue, isEngineOwnedPath } from './guard'
 import { executeLaunch, npmLsArgv, parseCommandArgs, planLaunch, readinessFromProbe } from './launcher'
 import type { EngineProbe } from './launcher'
-import { registerPane } from './pane'
+import { registerPane, STALE_BANNER } from './pane'
 import { probeTerms, startTermsPoll } from './terms'
 import { probeAttach, startStalePoll } from './stale'
-import { STALE_BANNER } from './pane'
 import { setActiveWatch, setPaneFacts, startWatch } from './watch'
 import type { WatchHandle } from './watch'
 
@@ -154,6 +153,7 @@ export const register: Register = on => {
       pageUrl: url,
       termsAccepted: undefined,
       launchedWithRequest: request !== '',
+      engineStale: undefined, // every launch starts clean
     })
     let staleNow = false
     if (url && found) {
@@ -173,7 +173,7 @@ export const register: Register = on => {
         clearTimeout: id => timerApi.clearTimeout(id),
       })
       // The attached MCP is frozen at its build; an engine newer than that needs a full restart.
-      const checkStale = async (): Promise<boolean> => {
+      const checkStale = async (): Promise<boolean | undefined> => {
         const sessionVersion = await probeAttach(
           async (u, init) => {
             const r = await $.http.fetch(u, init)
@@ -182,10 +182,13 @@ export const register: Register = on => {
           url,
           found.token,
         )
+        // Unknown (no attach data) must not decide anything either way.
+        if (sessionVersion === undefined) return undefined
+        // Re-read discovery: a rebuilt engine rewrites it with its new version.
         const fresh = await readDiscovery(plan.projectDir, $).catch(() => null)
         return isEngineStale({ engineVersion: fresh?.version ?? found.version, sessionVersion })
       }
-      staleNow = await checkStale().catch(() => false)
+      staleNow = (await checkStale().catch(() => undefined)) === true
       await setPaneFacts($, { engineStale: staleNow })
       stalePoll = startStalePoll({
         check: checkStale,

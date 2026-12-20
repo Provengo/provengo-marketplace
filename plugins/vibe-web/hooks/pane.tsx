@@ -53,7 +53,7 @@ export const registerPane = (on: On): void => {
     const needs: PaneNeed[] = view.needsYou
     const isEmpty = view.suites.length === 0 && needs.length === 0 && view.workingNow === 0
     // Header, working line and chrome take a few rows; the rest is for the lists.
-    const room = Math.max(1, (e.viewport?.rows ?? 24) - 5)
+    const room = Math.max(1, (e.viewport?.rows ?? 24) - 5 - (engineStale === true ? 3 : 0))
     // Needs-you lines (plus their heading) and suite lines together stay within the room.
     const avail = room - (needs.length > 0 ? 1 : 0)
     const shownNeeds = needs.slice(0, Math.max(0, avail))

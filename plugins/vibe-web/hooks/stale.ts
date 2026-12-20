@@ -14,14 +14,15 @@ export async function probeAttach(fetch: AttachFetch, pageUrl: string, token: st
 }
 
 export interface StalePollDeps {
-  check(): Promise<boolean>
+  check(): Promise<boolean | undefined>
   onResult(stale: boolean): void
   intervalMs: number
   setTimeout(fn: () => void, ms: number): unknown
   clearTimeout(id: unknown): void
 }
 
-// Re-checks staleness every intervalMs. A failed check reports not-stale; after stop() nothing runs.
+// Re-checks staleness every intervalMs. An unknown result (undefined or a throw) reports nothing, so a
+// banner already shown is never retracted by a transient failure; after stop() nothing runs.
 export function startStalePoll(deps: StalePollDeps): { stop(): void } {
   let stopped = false
   let timer: unknown
@@ -35,15 +36,15 @@ export function startStalePoll(deps: StalePollDeps): { stop(): void } {
 
   async function tick(): Promise<void> {
     if (stopped) return
-    let stale = false
+    let stale: boolean | undefined
     try {
       stale = await deps.check()
     } catch {
-      stale = false
+      stale = undefined
     }
     if (stopped) return
     try {
-      deps.onResult(stale)
+      if (stale !== undefined) deps.onResult(stale)
     } catch {
       // A failing sink must not end the poll.
     }
