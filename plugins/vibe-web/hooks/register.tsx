@@ -6,6 +6,7 @@ import { isMainTurn, isPluginOrigin, mirrorPost } from './mirror'
 import { bashTouchesEngineOwned, isEngineAgentValue, isEngineOwnedPath } from './guard'
 import { cwdStateOf, executeLaunch, npmLsArgv, parseCommandArgs, planLaunch, readinessFromProbe, submitRequest } from './launcher'
 import type { EngineProbe } from './launcher'
+import { registerBand } from './band'
 import { registerPane, STALE_BANNER } from './pane'
 import { probeTerms, startTermsPoll } from './terms'
 import { probeAttach, startStalePoll } from './stale'
@@ -59,6 +60,7 @@ async function postMirror(
 
 export const register: Register = on => {
   registerPane(on)
+  registerBand(on)
   on('session.start', async ($, e, next) => {
     await $.command.register({
       name: 'pvg-vibe-web',
