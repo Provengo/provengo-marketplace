@@ -20,3 +20,12 @@ test('session.start registers the command and passes the event through', async (
   expect(names).toEqual(['pvg-vibe-web', 'pvg-vibe-stop'])
   expect((result as { sentinel?: string }).sentinel).toBe('kept')
 })
+
+test('prompt.submit passes the prompt through unchanged when hookEnv throws', async ($, on) => {
+  on('process.hookEnv', () => {
+    throw new Error('no env')
+  })
+  on('prompt.submit', (_: any, e: any) => ({ text: e.text }))
+  const r = await $.prompt.submit({ text: 'hello', wait: false, origin: { kind: 'composer' }, attachments: [] } as any)
+  expect((r as any).text).toBe('hello')
+})

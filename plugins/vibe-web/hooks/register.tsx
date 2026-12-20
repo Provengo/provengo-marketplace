@@ -214,7 +214,11 @@ export const register: Register = on => {
       name: 'pvg-vibe-stop',
       description: 'Shut down the Vibe-testing backend',
     })
-    await ensureReconnected($, await $.process.hookEnv())
+    try {
+      await ensureReconnected($, await $.process.hookEnv())
+    } catch {
+      // Fail-closed: the session starts normally.
+    }
     return next(e)
   })
 
@@ -318,7 +322,13 @@ export const register: Register = on => {
     return out
   })
 
+  // The same hook also carries the /clear reconnect belt (an event allows one unmatched hook).
   on('prompt.submit', async ($, e, next) => {
+    try {
+      await ensureReconnected($, await $.process.hookEnv())
+    } catch {
+      // Never block the prompt: fall through to next(e) unchanged.
+    }
     if (!isPluginOrigin(e)) void postMirror($, 'user', e.text)
     return next(e)
   })
