@@ -4,7 +4,7 @@ import { parseStopArgs, parseStopCount, stopMessage } from './stop'
 import { isMainTurn, isPluginOrigin, mirrorPost } from './mirror'
 
 import { bashTouchesEngineOwned, isEngineAgentValue, isEngineOwnedPath } from './guard'
-import { cwdStateOf, executeLaunch, executeRebind, npmLsArgv, parseCommandArgs, planLaunch, readinessFromProbe, shouldRebind, submitRequest } from './launcher'
+import { cwdStateOf, executeLaunch, executeRebind, needsReconnect, npmLsArgv, parseCommandArgs, planLaunch, readinessFromProbe, shouldRebind, submitRequest } from './launcher'
 import type { EngineProbe, LaunchSeams } from './launcher'
 import { registerBand } from './band'
 import { registerPane, STALE_BANNER } from './pane'
@@ -32,6 +32,8 @@ let watchHandle: WatchHandle | undefined
 // The terms poller lives and dies with the watch handle.
 let termsPoll: { stop(): void } | undefined
 let stalePoll: { stop(): void } | undefined
+// The session id last reconnected/launched; guards ensureReconnected so a session binds once.
+let reconnectedSessionId: string | undefined
 const TERMS_POLL_MS = 3000
 
 // Tolerant post to the page: any failure (no engine, rejection, non-2xx) is swallowed.
@@ -71,6 +73,35 @@ function makeSeams($: CoreEngineInterface): LaunchSeams {
     storeGuidance: async g => {
       await $.state.set(GUIDANCE, g)
     },
+  }
+}
+
+// Reconnect this session to a live engine in its folder. Idempotent per session id, fail-closed, never throws.
+async function ensureReconnected($: CoreEngineInterface, env: Record<string, string>): Promise<void> {
+  try {
+    const sessionId = env.CLAUDE_CODE_SESSION_ID
+    const cwd = env.CLAUDE_PROJECT_DIR ?? ''
+    if (!needsReconnect(sessionId, reconnectedSessionId)) return
+    const hasDiscovery = cwd !== '' && (await $.fs.exists(`${cwd}/.vibe/engine.json`))
+    if (!hasDiscovery) return
+    const found = await readDiscovery(cwd, $).catch(() => null)
+    if (!found) return
+    const engineLive = await probeHealth(
+      (u) => $.http.fetch(u).then((r) => ({ ok: r.ok, status: r.status })),
+      pageUrl(found.port),
+    )
+    if (!shouldRebind({ cwd, sessionId, hasDiscovery: true, engineLive })) return
+    const platform =
+      (globalThis as { process?: { platform?: string } }).process?.platform ??
+      (/^[A-Za-z]:[\\/]/.test(cwd) ? 'win32' : 'linux')
+    await executeRebind(
+      makeSeams($),
+      { projectDir: cwd, sessionId: sessionId as string, platform, env, found },
+    )
+    await attachLiveLink($, { projectDir: cwd, sessionId, found, launchedWithRequest: false })
+    reconnectedSessionId = sessionId
+  } catch {
+    // Fail-closed: the session continues normally.
   }
 }
 
@@ -183,31 +214,7 @@ export const register: Register = on => {
       name: 'pvg-vibe-stop',
       description: 'Shut down the Vibe-testing backend',
     })
-    // Auto-rebind a resumed/new session to a live engine in this folder. Fail-closed: any gap means no rebind.
-    try {
-      const env = await $.process.hookEnv()
-      const cwd = env.CLAUDE_PROJECT_DIR ?? ''
-      const sessionId = env.CLAUDE_CODE_SESSION_ID
-      const hasDiscovery = cwd !== '' && (await $.fs.exists(`${cwd}/.vibe/engine.json`))
-      if (!hasDiscovery) return next(e)
-      const found = await readDiscovery(cwd, $).catch(() => null)
-      if (!found) return next(e)
-      const engineLive = await probeHealth(
-        (u) => $.http.fetch(u).then((r) => ({ ok: r.ok, status: r.status })),
-        pageUrl(found.port),
-      )
-      if (!shouldRebind({ cwd, sessionId, hasDiscovery: true, engineLive })) return next(e)
-      const platform =
-        (globalThis as { process?: { platform?: string } }).process?.platform ??
-        (/^[A-Za-z]:[\\/]/.test(cwd) ? 'win32' : 'linux')
-      await executeRebind(
-        makeSeams($),
-        { projectDir: cwd, sessionId: sessionId as string, platform, env, found },
-      )
-      await attachLiveLink($, { projectDir: cwd, sessionId, found, launchedWithRequest: false })
-    } catch {
-      // Fail-closed: the session starts normally.
-    }
+    await ensureReconnected($, await $.process.hookEnv())
     return next(e)
   })
 
@@ -283,6 +290,7 @@ export const register: Register = on => {
       found,
       launchedWithRequest: request !== '',
     })
+    reconnectedSessionId = env.CLAUDE_CODE_SESSION_ID
     // A submit made inline here — while the command's own turn is still active — never starts a
     // turn: $.prompt.submit starts one only once the session is idle. Defer to a macrotask so it
     // runs after this hook returns, the same idle moment the page-message path submits from

@@ -206,6 +206,11 @@ export function shouldRebind(input: {
   return input.cwd !== '' && !!input.sessionId && input.hasDiscovery && input.engineLive
 }
 
+// True when a non-empty session id has not yet been reconnected (guards the /clear belt).
+export function needsReconnect(currentSessionId: string | undefined, reconnectedSessionId: string | undefined): boolean {
+  return typeof currentSessionId === 'string' && currentSessionId !== '' && currentSessionId !== reconnectedSessionId
+}
+
 // Reconnects this session to an already-running engine. Never throws; guidance ends '' on any failure.
 export async function executeRebind(
   seams: LaunchSeams,

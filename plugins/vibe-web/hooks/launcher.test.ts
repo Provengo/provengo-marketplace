@@ -317,7 +317,7 @@ test('cwdStateOf: any entry besides .vibe is nonempty', () => {
   expect(cwdStateOf(false, ['README.md'])).toBe('nonempty')
 })
 
-import { executeRebind, shouldRebind } from './launcher'
+import { executeRebind, needsReconnect, shouldRebind } from './launcher'
 
 test('shouldRebind: needs all four inputs', () => {
   const all = { cwd: '/p', sessionId: 's1', hasDiscovery: true, engineLive: true }
@@ -365,4 +365,12 @@ test('executeRebind: run throwing resolves and stores empty', async () => {
   const { seams, calls } = mkSeams({ run: async () => { throw new Error('boom') } })
   await executeRebind(seams, rebindArgs)
   expect(calls.stored).toEqual([''])
+})
+
+test('needsReconnect: only a non-empty session id not yet reconnected', () => {
+  expect(needsReconnect(undefined, undefined)).toBe(false)
+  expect(needsReconnect('', 'x')).toBe(false)
+  expect(needsReconnect('a', undefined)).toBe(true)
+  expect(needsReconnect('a', 'a')).toBe(false)
+  expect(needsReconnect('a', 'b')).toBe(true)
 })
