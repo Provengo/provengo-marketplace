@@ -1,5 +1,6 @@
 import type { CoreEngineInterface, Register } from 'claude-code'
-import { pageUrl, readDiscovery } from './lib'
+import { hostArgv, pageUrl, readDiscovery } from './lib'
+import { parseStopArgs, stopMessage } from './stop'
 import { isMainTurn, isPluginOrigin, mirrorPost } from './mirror'
 
 import { bashTouchesEngineOwned, isEngineAgentValue, isEngineOwnedPath } from './guard'
@@ -55,7 +56,34 @@ export const register: Register = on => {
       name: 'pvg-vibe-web',
       description: 'Open Vibe-testing and let this session drive it',
     })
+    await $.command.register({
+      name: 'pvg-vibe-stop',
+      description: 'Shut down the Vibe-testing backend',
+    })
     return next(e)
+  })
+
+  // Stops engines only; the watch, terms poller and MCP helper are left alone.
+  on('command.run', { command: 'pvg-vibe-stop' }, async ($, e) => {
+    const env = await $.process.hookEnv()
+    const cwd = env.CLAUDE_PROJECT_DIR ?? ''
+    const platform =
+      (globalThis as { process?: { platform?: string } }).process?.platform ??
+      (/^[A-Za-z]:[\\/]/.test(cwd) ? 'win32' : 'linux')
+    const { all, force } = parseStopArgs(e.args ?? '')
+    const { value: bound } = await $.state.get(BOUND)
+    const project = typeof bound === 'string' && bound !== '' ? bound : cwd
+    const argv = ['vibe-engine', 'stop', ...(all ? ['--all'] : ['--project', project]), ...(force ? ['--force'] : [])]
+    try {
+      const r = await $.process.run(hostArgv(platform, argv), { env })
+      const lines = String(r.stdout ?? '').split(/\r?\n/)
+      const count = all
+        ? lines.filter(l => l.startsWith('Stopped ')).length
+        : lines.some(l => l.trim() === 'Engine stopped') ? 1 : 0
+      return { text: stopMessage({ all, exitCode: r.exitCode, project, count }) }
+    } catch {
+      return { text: 'Could not shut down the backend.' }
+    }
   })
 
   on('command.run', { command: 'pvg-vibe-web' }, async ($, e) => {
