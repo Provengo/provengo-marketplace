@@ -84,12 +84,18 @@ export type LaunchSeams = {
 const fail = (what: string, r: { stderr: string }) =>
   `${what}${r.stderr.trim() ? ` (${r.stderr.trim().split('\n')[0]})` : ''}`
 
-// Runs a `launch` plan in the required order:
-// start -> read discovery -> bind -> guidance (404s before bind) -> store -> open page.
-export async function executeLaunch(
+const GUIDANCE_NOTE = ' The working instructions could not be loaded this time, so you may need to explain the task more fully.'
+
+/**
+ * Starts a (possibly stopped) project's engine and binds this session to it, loading the project
+ * already on disk. Shared by /pvg-vibe-web (executeLaunch) and session-start autoload. Order:
+ * clear guidance -> start -> read discovery -> bind -> fetch+store guidance. Never opens the
+ * browser page and never throws; on failure returns `{ found: null, error }`.
+ */
+export async function startAndBind(
   seams: LaunchSeams,
   args: { projectDir: string; sessionId: string; platform: string; env: Record<string, string> },
-): Promise<string> {
+): Promise<{ found: { port: number; token: string } | null; error?: string; guidanceNote: string }> {
   const { projectDir, sessionId, platform, env } = args
   // Clear first so a failed relaunch cannot leave stale guidance injected.
   try {
@@ -105,10 +111,10 @@ export async function executeLaunch(
       env,
     )
   } catch {
-    return `Vibe-testing could not start. ${fail('Nothing was changed.', { stderr: '' })}`
+    return { found: null, error: `Vibe-testing could not start. ${fail('Nothing was changed.', { stderr: '' })}`, guidanceNote: '' }
   }
   if (started.exitCode !== 0) {
-    return `Vibe-testing could not start. ${fail('Nothing was changed.', started)}`
+    return { found: null, error: `Vibe-testing could not start. ${fail('Nothing was changed.', started)}`, guidanceNote: '' }
   }
 
   let found: { port: number; token: string } | null = null
@@ -118,7 +124,7 @@ export async function executeLaunch(
     found = null
   }
   if (!found) {
-    return 'Vibe-testing started, but its connection details could not be read, so this session was not connected. Run /pvg-vibe-web again.'
+    return { found: null, error: 'Vibe-testing started, but its connection details could not be read, so this session was not connected. Run /pvg-vibe-web again.', guidanceNote: '' }
   }
   const { port, token } = found
 
@@ -132,21 +138,32 @@ export async function executeLaunch(
     bound = { exitCode: 1, stdout: '', stderr: '' }
   }
   if (bound.exitCode !== 0) {
-    return `Vibe-testing started, but this session could not be connected to it. ${fail('Run /pvg-vibe-web again.', bound)}`
+    return { found: null, error: `Vibe-testing started, but this session could not be connected to it. ${fail('Run /pvg-vibe-web again.', bound)}`, guidanceNote: '' }
   }
 
-  let note = ''
+  let guidanceNote = ''
   try {
     const g = await seams.fetchGuidance(`${pageUrl(port)}/api/session/guidance`, token)
     if (g.ok && g.text.trim() !== '') await seams.storeGuidance(g.text)
-    else note = ' The working instructions could not be loaded this time, so you may need to explain the task more fully.'
+    else guidanceNote = GUIDANCE_NOTE
   } catch {
-    note = ' The working instructions could not be loaded this time, so you may need to explain the task more fully.'
+    guidanceNote = GUIDANCE_NOTE
   }
+  return { found, guidanceNote }
+}
+
+// Runs a `launch` plan: start+bind (startAndBind), then open the browser page and compose the message.
+export async function executeLaunch(
+  seams: LaunchSeams,
+  args: { projectDir: string; sessionId: string; platform: string; env: Record<string, string> },
+): Promise<string> {
+  const r = await startAndBind(seams, args)
+  if (!r.found) return r.error ?? 'Vibe-testing could not start. Nothing was changed.'
+  const { port } = r.found
 
   let opened = true
   try {
-    const o = await seams.run(osOpenArgv(pageUrl(port), platform))
+    const o = await seams.run(osOpenArgv(pageUrl(port), args.platform))
     opened = o.exitCode === 0
   } catch {
     opened = false
@@ -154,7 +171,7 @@ export async function executeLaunch(
   const where = opened
     ? `The Vibe-testing page is open at ${pageUrl(port)}`
     : `Open the Vibe-testing page at ${pageUrl(port)}`
-  return `Vibe-testing is running. ${where}. You can drive it from here by talking to me, or from the page. If you clear the conversation or resume an older one, restart Claude Code and run /pvg-vibe-web again.${note}`
+  return `Vibe-testing is running. ${where}. You can drive it from here by talking to me, or from the page. If you clear the conversation or resume an older one, restart Claude Code and run /pvg-vibe-web again.${r.guidanceNote}`
 }
 
 export type EngineProbe = { kind: 'checked'; lsOutput: string } | { kind: 'probe-failed' }
@@ -209,6 +226,18 @@ export function shouldRebind(input: {
 // True when a non-empty session id has not yet been reconnected (guards the /clear belt).
 export function needsReconnect(currentSessionId: string | undefined, reconnectedSessionId: string | undefined): boolean {
   return typeof currentSessionId === 'string' && currentSessionId !== '' && currentSessionId !== reconnectedSessionId
+}
+
+/**
+ * What session-start should do for a folder: nothing when it holds no Vibe project; rebind when an
+ * engine is already live; otherwise autoload — start the project's engine (it exists on disk but no
+ * engine is running, e.g. after a clean shutdown). This is the decision that used to be missing: a
+ * stopped project just returned "no discovery" and never came back.
+ */
+export function reconnectPlan(s: { hasProject: boolean; hasDiscovery: boolean; engineLive: boolean }): 'none' | 'rebind' | 'autoload' {
+  if (!s.hasProject) return 'none'
+  if (s.hasDiscovery && s.engineLive) return 'rebind'
+  return 'autoload'
 }
 
 // Reconnects this session to an already-running engine. Never throws; guidance ends '' on any failure.

@@ -217,7 +217,48 @@ test('a failed bind stops before guidance and opening', async () => {
   expect(x.calls).toEqual(['store', 'vibe-engine start', 'read', 'vibe-engine bind'])
 })
 
-import { npmLsArgv, readinessFromProbe } from './launcher'
+test('startAndBind: starts and binds but never opens the browser, and returns the connection', async () => {
+  const x = seams()
+  const r = await startAndBind(x.s, args)
+  expect(r.found).toEqual({ port: 4517, token: 't' })
+  expect(r.guidanceNote).toBe('')
+  // start -> read -> bind -> fetch -> store, with the clear first; crucially no 'cmd /c' open.
+  expect(x.calls).toEqual(['store', 'vibe-engine start', 'read', 'vibe-engine bind', 'fetch', 'store'])
+  expect(x.calls).not.toContain('cmd /c')
+})
+
+test('startAndBind: a start failure returns found null with the could-not-start error', async () => {
+  const x = seams({ reject: 'start' })
+  const r = await startAndBind(x.s, args)
+  expect(r.found).toBeNull()
+  expect(r.error).toContain('Vibe-testing could not start')
+  expect(x.calls).toEqual(['store', 'vibe-engine start'])
+})
+
+test('startAndBind: a guidance failure still binds, with a note and no throw', async () => {
+  const x = seams({ guidance: 'fail' })
+  const r = await startAndBind(x.s, args)
+  expect(r.found).toEqual({ port: 4517, token: 't' })
+  expect(r.guidanceNote).toContain('could not be loaded')
+})
+
+test('reconnectPlan: no project means do nothing', () => {
+  expect(reconnectPlan({ hasProject: false, hasDiscovery: false, engineLive: false })).toBe('none')
+  expect(reconnectPlan({ hasProject: false, hasDiscovery: true, engineLive: true })).toBe('none')
+})
+
+test('reconnectPlan: a project with a live engine rebinds', () => {
+  expect(reconnectPlan({ hasProject: true, hasDiscovery: true, engineLive: true })).toBe('rebind')
+})
+
+test('reconnectPlan: a project whose engine is stopped autoloads (start it)', () => {
+  // No discovery file at all (clean shutdown removed it).
+  expect(reconnectPlan({ hasProject: true, hasDiscovery: false, engineLive: false })).toBe('autoload')
+  // Stale discovery but the engine is not answering.
+  expect(reconnectPlan({ hasProject: true, hasDiscovery: true, engineLive: false })).toBe('autoload')
+})
+
+import { npmLsArgv, readinessFromProbe, reconnectPlan, startAndBind } from './launcher'
 
 test('no-project: empty project folder gives a plain note', () => {
   const p = plan({ cwd: '', sessionId: 's1', engine: ready })

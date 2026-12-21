@@ -5,7 +5,7 @@ import { parseStopArgs, parseStopCount, stopMessage } from './stop'
 import { isMainTurn, isPluginOrigin, mirrorPost } from './mirror'
 
 import { bashTouchesEngineOwned, isEngineAgentValue, isEngineOwnedPath } from './guard'
-import { cwdStateOf, executeLaunch, executeRebind, needsReconnect, npmLsArgv, parseCommandArgs, planLaunch, readinessFromProbe, shouldRebind, submitRequest } from './launcher'
+import { cwdStateOf, executeLaunch, executeRebind, needsReconnect, npmLsArgv, parseCommandArgs, planLaunch, readinessFromProbe, reconnectPlan, shouldRebind, startAndBind, submitRequest } from './launcher'
 import type { EngineProbe, LaunchSeams } from './launcher'
 import { registerBand } from './band'
 import { registerPane, STALE_BANNER } from './pane'
@@ -105,29 +105,38 @@ function makeSeams($: CoreEngineInterface): LaunchSeams {
   }
 }
 
-// Reconnect this session to a live engine in its folder. Idempotent per session id, fail-closed, never throws.
+// At session start, bring this session's project back: rebind to a live engine, or — if the folder
+// holds a project but no engine is live (e.g. after a clean /pvg-vibe-stop) — autoload it by starting
+// the engine and showing the pane. No browser is opened. Idempotent per session id, fail-closed, never throws.
 async function ensureReconnected($: CoreEngineInterface, env: Record<string, string>): Promise<void> {
   try {
     const sessionId = env.CLAUDE_CODE_SESSION_ID
     const cwd = env.CLAUDE_PROJECT_DIR ?? ''
     if (!needsReconnect(sessionId, reconnectedSessionId)) return
-    const hasDiscovery = cwd !== '' && (await $.fs.exists(`${cwd}/.vibe/engine.json`))
-    if (!hasDiscovery) return
-    const found = await readDiscovery(cwd, $).catch(() => null)
-    if (!found) return
-    const engineLive = await probeHealth(
-      (u) => $.http.fetch(u).then((r) => ({ ok: r.ok, status: r.status })),
-      pageUrl(found.port),
-    )
-    if (!shouldRebind({ cwd, sessionId, hasDiscovery: true, engineLive })) return
+    if (cwd === '') return
+    const hasProject = await $.fs.exists(`${cwd}/vibe.json`)
+    // Is an engine already live for this folder?
+    const hasDiscovery = hasProject && (await $.fs.exists(`${cwd}/.vibe/engine.json`))
+    const found = hasDiscovery ? await readDiscovery(cwd, $).catch(() => null) : null
+    const engineLive = found
+      ? await probeHealth((u) => $.http.fetch(u).then((r) => ({ ok: r.ok, status: r.status })), pageUrl(found.port))
+      : false
+    const plan = reconnectPlan({ hasProject, hasDiscovery: !!found, engineLive })
+    if (plan === 'none' || !sessionId) return
     const platform =
       (globalThis as { process?: { platform?: string } }).process?.platform ??
       (/^[A-Za-z]:[\\/]/.test(cwd) ? 'win32' : 'linux')
-    await executeRebind(
-      makeSeams($),
-      { projectDir: cwd, sessionId: sessionId as string, platform, env, found },
-    )
-    await attachLiveLink($, { projectDir: cwd, sessionId, found, launchedWithRequest: false })
+    if (plan === 'rebind' && found) {
+      if (!shouldRebind({ cwd, sessionId, hasDiscovery: true, engineLive: true })) return
+      await executeRebind(makeSeams($), { projectDir: cwd, sessionId, platform, env, found })
+      await attachLiveLink($, { projectDir: cwd, sessionId, found, launchedWithRequest: false })
+      reconnectedSessionId = sessionId
+      return
+    }
+    // A project is on disk but no engine is live: autoload it (start + bind), then show the pane.
+    const r = await startAndBind(makeSeams($), { projectDir: cwd, sessionId, platform, env })
+    if (!r.found) return
+    await attachLiveLink($, { projectDir: cwd, sessionId, found: r.found, launchedWithRequest: false })
     reconnectedSessionId = sessionId
   } catch {
     // Fail-closed: the session continues normally.
