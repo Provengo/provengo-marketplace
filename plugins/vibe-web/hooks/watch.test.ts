@@ -178,6 +178,7 @@ test('watch client: onState fires with each state view and a throw does not stop
   host.out(0, JSON.stringify({ t: 'state', view: VIEW }) + '\n')
   await settle()
   expect(seen).toEqual([VIEW])
+  expect(await read(d, paneAtom)).toEqual({ view: VIEW, connected: true })
 
   const item = { kind: 'ask', text: 'still here?', id: 'q2', at: 'now' }
   host.out(0, JSON.stringify({ t: 'submit', item }) + '\n')
@@ -186,7 +187,7 @@ test('watch client: onState fires with each state view and a throw does not stop
   h.stop()
 })
 
-test('watch client: a line split across chunks is reassembled',async ($, _on) => {
+test('watch client: a line split across chunks is reassembled', async ($, _on) => {
   const host = fakeHost()
   const d = mkDollar($, host, 's')
   const h = startWatch(d, { onSubmit: () => {}, onError: () => {}, platform: 'linux' })
