@@ -161,11 +161,15 @@ test('a stored pane-v1 value is declined after the shape bump and the initial vi
 async function shownInGap(
   $: any,
   on: any,
-  opts: { cwd: string; engineFile: boolean },
+  opts: { cwd: string; engineFile?: boolean; fsThrows?: boolean; paths?: string[] },
 ): Promise<string> {
   on('state.get', () => ({ value: { value: { shape: 'pane-v2', value: { view: UNBOUND_VIEW, connected: false } }, version: 1 } }))
   on('session.cwd', () => ({ value: opts.cwd }))
-  on('fs.exists', () => ({ value: opts.engineFile }))
+  on('fs.exists', (_: unknown, e: { path: string }) => {
+    opts.paths?.push(e.path)
+    if (opts.fsThrows) throw new Error('fs blew up')
+    return { value: opts.engineFile ?? false }
+  })
   const ui = await $.ui.mount(PANE)
   const nodes = await ui.findAll({ type: 'Text' })
   await ui.unmount()
@@ -173,13 +177,33 @@ async function shownInGap(
 }
 
 test('the pre-connect gap with a live engine marker shows the loud reconnect line', async ($, on) => {
-  const out = await shownInGap($, on, { cwd: '/proj', engineFile: true })
+  const paths: string[] = []
+  const out = await shownInGap($, on, { cwd: '/proj', engineFile: true, paths })
   expect(out).toContain("Send any message and I'll reconnect")
   expect(out).not.toContain('Open a project with /pvg-vibe-web.')
+  // It probes the engine's own marker under the session folder (path is OS-normalized).
+  expect(paths.length).toBe(1)
+  expect(paths[0]).toContain('proj')
+  expect(paths[0]).toContain('.vibe')
+  expect(paths[0]).toContain('engine.json')
 })
 
 test('the pre-connect gap with no engine marker shows the calm open-a-project line', async ($, on) => {
   const out = await shownInGap($, on, { cwd: '/proj', engineFile: false })
+  expect(out).toContain('Open a project with /pvg-vibe-web.')
+  expect(out).not.toContain("Send any message and I'll reconnect")
+})
+
+test('an empty session cwd short-circuits: calm line, and no filesystem probe', async ($, on) => {
+  const paths: string[] = []
+  const out = await shownInGap($, on, { cwd: '', engineFile: true, paths })
+  expect(out).toContain('Open a project with /pvg-vibe-web.')
+  expect(out).not.toContain("Send any message and I'll reconnect")
+  expect(paths).toEqual([])
+})
+
+test('a throwing filesystem probe fails closed to the calm line', async ($, on) => {
+  const out = await shownInGap($, on, { cwd: '/proj', fsThrows: true })
   expect(out).toContain('Open a project with /pvg-vibe-web.')
   expect(out).not.toContain("Send any message and I'll reconnect")
 })
