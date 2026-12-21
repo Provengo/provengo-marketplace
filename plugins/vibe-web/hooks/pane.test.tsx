@@ -1,6 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import { UNBOUND_VIEW } from './paneState'
 import type { PaneState, PaneView } from './paneState'
+import { suiteAttention } from './pane'
 
 const PANE = {
   plugin: 'vibe-web',
@@ -297,4 +298,28 @@ test('an ok toolWarning shows no notice', async ($, on) => {
 test('engineStale undefined shows no banner', async ($, on) => {
   const out = await shown($, on, { view: UNBOUND_VIEW, connected: true })
   expect(out).not.toContain('relaunch')
+})
+test('suiteAttention: your turn', () => {
+  for (const status of ['waiting-user', 'waiting-approval', 'alert']) expect(suiteAttention({ id: 's', title: 'T', status })).toBe('your-turn')
+  expect(suiteAttention({ id: 's', title: 'T', status: 'done', testsOutdated: true })).toBe('your-turn')
+})
+
+test('suiteAttention: working', () => {
+  for (const status of ['queued', 'working', 'running']) expect(suiteAttention({ id: 's', title: 'T', status })).toBe('working')
+})
+
+test('suiteAttention: idle', () => {
+  for (const status of ['ready', 'done']) expect(suiteAttention({ id: 's', title: 'T', status })).toBe('idle')
+})
+
+test('a your-turn suite shows the marker and the reminder', async ($, on) => {
+  const out = await shown($, on, { view: view({ suites: [{ id: 's1', title: 'T', status: 'waiting-user' } as any] }), connected: true })
+  expect(out).toContain('your turn')
+  expect(out).toContain('open the page, or ask me here')
+})
+
+test('an idle suite shows neither marker nor reminder', async ($, on) => {
+  const out = await shown($, on, { view: view({ suites: [{ id: 's1', title: 'T', status: 'done' } as any] }), connected: true })
+  expect(out).not.toContain('your turn')
+  expect(out).not.toContain('open the page, or ask me here')
 })

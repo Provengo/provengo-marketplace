@@ -8,6 +8,7 @@ export interface PaneSuite {
   percent?: number
   stage?: string
   activity?: string
+  testsOutdated?: boolean
   latestRun?: { status: 'running' | 'done'; finished?: number; total?: number | null; summary?: string }
 }
 

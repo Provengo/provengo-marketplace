@@ -20,6 +20,12 @@ const HEADERS = {
   'engine-run': 'Vibe-testing',
 } as const
 
+export function suiteAttention(s: PaneSuite): 'working' | 'your-turn' | 'idle' {
+  if (s.status === 'waiting-user' || s.status === 'waiting-approval' || s.status === 'alert' || s.testsOutdated === true) return 'your-turn'
+  if (s.status === 'queued' || s.status === 'working' || s.status === 'running') return 'working'
+  return 'idle'
+}
+
 export function suiteLine(s: PaneSuite): string {
   const parts: string[] = [s.title, s.activity ?? s.stage ?? s.status]
   const run = s.latestRun
@@ -28,6 +34,8 @@ export function suiteLine(s: PaneSuite): string {
     parts.push(run.total != null ? `${run.finished}/${run.total}` : `${run.finished} done`)
   }
   if (s.percent !== undefined && Number.isFinite(s.percent)) parts.push(`${Math.round(s.percent)}%`)
+  const a = suiteAttention(s)
+  if (a !== 'idle') parts.push(a === 'your-turn' ? 'your turn' : 'working')
   return parts.filter(p => p !== '').join(' - ')
 }
 
@@ -71,7 +79,8 @@ export const registerPane = (on: On): void => {
     // Header, working line and chrome take a few rows; the rest is for the lists.
     // The Provengo notice is a two-line boxed banner (two content rows + two border rows).
     const warn = view.toolWarning && view.toolWarning.ok === false ? view.toolWarning : null
-    const room = Math.max(1, (e.viewport?.rows ?? 24) - 5 - (engineStale === true ? 3 : 0) - (warn ? 4 : 0))
+    const yourTurnAny = view.suites.some(s => suiteAttention(s) === 'your-turn')
+    const room = Math.max(1, (e.viewport?.rows ?? 24) - 5 - (engineStale === true ? 3 : 0) - (warn ? 4 : 0) - (yourTurnAny ? 1 : 0))
     // Each need draws two rows (a one-line label and its Yes/No), so reserve both: a long
     // label must never push its buttons past the pane's bottom on a short terminal.
     const NEED_ROWS = 2
@@ -148,6 +157,7 @@ export const registerPane = (on: On): void => {
         {shownSuites.map(s => (
           <Text key={s.id}>{suiteLine(s)}</Text>
         ))}
+        {yourTurnAny && <Text dimColor>Your turn on some suites — open the page, or ask me here.</Text>}
       </Box>
     )
   })
