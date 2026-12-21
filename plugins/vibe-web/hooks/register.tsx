@@ -443,4 +443,10 @@ export const register: Register = on => {
     const dir = await $.env.get('CLAUDE_PROJECT_DIR')
     return bashTouchesEngineOwned(dir, e.command) ? blocked($.plugin.name) : next(e)
   }).catch(($, e, next) => (next.called ? next(e) : failed($.plugin.name)))
+  on('tool.call', { tool: 'PowerShell' }, async ($, e, next) => {
+    if (isEngineAgentValue(await $.env.get('VIBE_HOOK_URL'))) return next(e)
+    const dir = await $.env.get('CLAUDE_PROJECT_DIR')
+    const command = (e as { command?: string }).command ?? ''
+    return bashTouchesEngineOwned(dir, command) ? blocked($.plugin.name) : next(e)
+  }).catch(($, e, next) => (next.called ? next(e) : failed($.plugin.name)))
 }

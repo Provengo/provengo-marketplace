@@ -50,6 +50,12 @@ test('bashTouchesEngineOwned: finds an engine file in a command', async () => {
   expect(bashTouchesEngineOwned(D, 'tee --out=.vibe/x < in')).toBe(true)
 })
 
+test('bashTouchesEngineOwned: catches PowerShell-style commands', async () => {
+  expect(bashTouchesEngineOwned('C:/proj', 'Get-Content .vibe\\state.json')).toBe(true)
+  expect(bashTouchesEngineOwned('C:/proj', 'Get-Content vibe.json')).toBe(true)
+  expect(bashTouchesEngineOwned('C:/proj', 'Get-ChildItem .')).toBe(false)
+})
+
 test('bashTouchesEngineOwned: other commands fall through', async () => {
   expect(bashTouchesEngineOwned(D, 'ls -la')).toBe(false)
   expect(bashTouchesEngineOwned(D, 'echo hi > notes.md')).toBe(false)
