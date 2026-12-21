@@ -115,6 +115,61 @@ test('more than three needs show three plus a +2 more line', async ($, on) => {
   expect(out).toContain('+2 more')
 })
 
+const WARN = { id: 'provengo', ok: false, detail: 'Provengo is not installed.' }
+
+async function mountGapBand(
+  $: any,
+  on: any,
+  opts: { cwd: string; engineFile?: boolean; fsThrows?: boolean; surface?: string },
+) {
+  on('state.get', () => ({ value: { value: { shape: 'pane-v2', value: { view: UNBOUND_VIEW, connected: false } }, version: 1 } }))
+  on('session.cwd', () => ({ value: opts.cwd }))
+  on('fs.exists', () => {
+    if (opts.fsThrows) throw new Error('fs blew up')
+    return { value: opts.engineFile ?? false }
+  })
+  return $.ui.mount(bandFor(opts.surface ?? 'mobile'))
+}
+
+test('the pre-connect gap with a live engine marker shows the loud reconnect banner', async ($, on) => {
+  const ui = await mountGapBand($, on, { cwd: '/proj', engineFile: true })
+  const out = await texts(ui)
+  await ui.unmount()
+  expect(out).toContain("Send any message and I'll reconnect")
+})
+
+test('the pre-connect gap with no engine marker stays quiet', async ($, on) => {
+  const ui = await mountGapBand($, on, { cwd: '/proj', engineFile: false })
+  const out = await texts(ui)
+  const buttons = await ui.findAll({ type: 'Button' })
+  await ui.unmount()
+  expect(out).not.toContain("Send any message and I'll reconnect")
+  expect(buttons).toEqual([])
+})
+
+test('a throwing filesystem probe keeps the gap band quiet', async ($, on) => {
+  const ui = await mountGapBand($, on, { cwd: '/proj', fsThrows: true })
+  const out = await texts(ui)
+  await ui.unmount()
+  expect(out).not.toContain("Send any message and I'll reconnect")
+})
+
+test('a Provengo warning shows a loud install banner on the band', async ($, on) => {
+  const ui = await mountBand($, on, { view: view({ toolWarning: WARN }), connected: true }, 'mobile')
+  const out = await texts(ui)
+  await ui.unmount()
+  expect(out).toContain('Provengo is not installed.')
+  expect(out).toContain('Ask me to install Provengo')
+})
+
+test('the Provengo banner shows alongside pending needs', async ($, on) => {
+  const ui = await mountBand($, on, { view: view({ toolWarning: WARN, needsYou: [card('k1')] }), connected: true }, 'mobile')
+  const out = await texts(ui)
+  await ui.unmount()
+  expect(out).toContain('Ask me to install Provengo')
+  expect(out).toContain('Run check k1')
+})
+
 test('renders on a mobile surface with Yes/No labels', async ($, on) => {
   const ui = await mountBand($, on, { view: view({ needsYou: [card('k1')] }), connected: true }, 'mobile')
   const out = await texts(ui)

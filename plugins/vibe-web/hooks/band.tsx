@@ -23,7 +23,22 @@ export const registerBand = (on: On): void => {
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const state: PaneState = await read($, paneAtom)
     const needs: PaneNeed[] = state.view.needsYou
-    if (e.props.hasSurvey || needs.length === 0) return next(e)
+    const warn = state.view.toolWarning && state.view.toolWarning.ok === false ? state.view.toolWarning : null
+    // Pre-connect gap (notably right after /clear, before the first message rebinds): if a backend
+    // is live in this folder, invite a message to reconnect. Probe only in the gap, so the common
+    // path does no I/O. On mobile this band — not the (unplaced) pane — is the only vibe-web surface.
+    let engineHere = false
+    if (!state.connected && needs.length === 0 && !e.props.hasSurvey) {
+      try {
+        const cwd = await $.session.cwd()
+        engineHere = cwd !== '' && (await $.fs.exists(`${cwd}/.vibe/engine.json`))
+      } catch {
+        engineHere = false
+      }
+    }
+    // A survey owns the band; otherwise draw only when we have something to say.
+    if (e.props.hasSurvey) return next(e)
+    if (needs.length === 0 && !warn && !engineHere) return next(e)
 
     const { Box, Button, Text } = $.ui.resolve(e)
     const answer = (need: PaneNeed, action: AnswerAction) =>
@@ -57,6 +72,17 @@ export const registerBand = (on: On): void => {
 
     return (
       <Box flexDirection="column">
+        {warn && (
+          <Box flexDirection="column" borderStyle="round" borderColor="yellow" paddingX={1}>
+            <Text bold color="yellow" wrap="truncate-end">{warn.detail}</Text>
+            <Text bold color="yellow">Ask me to install Provengo to build test suites.</Text>
+          </Box>
+        )}
+        {engineHere && (
+          <Box borderStyle="round" borderColor="yellow" paddingX={1}>
+            <Text bold color="yellow">This folder's Vibe-testing backend is running. Send any message and I'll reconnect — or run /pvg-vibe-web.</Text>
+          </Box>
+        )}
         {needs.slice(0, K).map(n => (
           <Box key={n.id} flexDirection="column">
             <Text wrap="truncate-end">{n.label}</Text>
