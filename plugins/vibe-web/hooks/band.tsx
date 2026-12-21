@@ -32,11 +32,21 @@ export const registerBand = (on: On): void => {
     const state: PaneState = await read($, paneAtom)
     const needs: PaneNeed[] = state.view.needsYou
     const warn = state.view.toolWarning && state.view.toolWarning.ok === false ? state.view.toolWarning : null
-    // Pre-connect gap (notably right after /clear, before the first message rebinds): if a backend
-    // is live in this folder, invite a message to reconnect. Probe only in the gap, so the common
-    // path does no I/O. On mobile this band — not the (unplaced) pane — is the only vibe-web surface.
+    // When a surface actually draws the pane it carries the header, page link, Provengo banner and
+    // reconnect cue; the band then shows only the pending needs, to avoid doubling. On a narrow phone
+    // the pane waits undrawn (isPlaced false), so the band carries those "pane-like" rows itself.
+    let panePlaced = false
+    try {
+      panePlaced = (await $.ui.panes()).some(p => p.id === 'vibe-web' && p.isPlaced)
+    } catch {
+      panePlaced = false
+    }
+    const showPaneLike = !panePlaced
+    // Pre-connect gap (notably right after /clear, before the first message rebinds): if a backend is
+    // live in this folder, invite a message to reconnect. Probe only when we'd draw the cue (pane not
+    // placed) and only in the gap, so the common path does no I/O.
     let engineHere = false
-    if (!state.connected && needs.length === 0 && !e.props.hasSurvey) {
+    if (showPaneLike && !state.connected && needs.length === 0 && !e.props.hasSurvey) {
       try {
         const cwd = await $.session.cwd()
         engineHere = cwd !== '' && (await $.fs.exists(`${cwd}/.vibe/engine.json`))
@@ -44,9 +54,12 @@ export const registerBand = (on: On): void => {
         engineHere = false
       }
     }
+    const drawWarn = showPaneLike && !!warn
+    const drawReconnect = showPaneLike && engineHere
+    const drawHeader = showPaneLike && state.connected
     // A survey owns the band; otherwise draw only when we have something to say.
     if (e.props.hasSurvey) return next(e)
-    if (needs.length === 0 && !warn && !engineHere) return next(e)
+    if (needs.length === 0 && !drawWarn && !drawReconnect) return next(e)
 
     const { Box, Button, Text } = $.ui.resolve(e)
     const answer = (need: PaneNeed, action: AnswerAction) =>
@@ -81,15 +94,15 @@ export const registerBand = (on: On): void => {
     const header = HEADERS[state.view.attach.mode] ?? 'Vibe-testing'
     return (
       <Box flexDirection="column">
-        {state.connected && <Text bold>{header}</Text>}
-        {state.connected && state.pageUrl && <Text dimColor wrap="truncate-end">{`Open the page: ${state.pageUrl}`}</Text>}
-        {warn && (
+        {drawHeader && <Text bold>{header}</Text>}
+        {drawHeader && state.pageUrl && <Text dimColor wrap="truncate-end">{`Open the page: ${state.pageUrl}`}</Text>}
+        {showPaneLike && warn && (
           <Box flexDirection="column" borderStyle="round" borderColor="yellow" paddingX={1}>
             <Text bold color="yellow" wrap="truncate-end">{warn.detail}</Text>
             <Text bold color="yellow">Ask me to install Provengo to build test suites.</Text>
           </Box>
         )}
-        {engineHere && (
+        {drawReconnect && (
           <Box borderStyle="round" borderColor="yellow" paddingX={1}>
             <Text bold color="yellow">This folder's Vibe-testing backend is running. Send any message and I'll reconnect — or run /pvg-vibe-web.</Text>
           </Box>

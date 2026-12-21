@@ -193,6 +193,45 @@ test('a connected band with nothing pending draws no header (stays quiet)', asyn
   expect(buttons).toEqual([])
 })
 
+const placed = (isPlaced: boolean) => ({ id: 'vibe-web', title: 'Vibe-testing', isShown: isPlaced, isFocused: false, isPlaced })
+
+test('when the pane is placed the band drops its pane-like rows and keeps only needs', async ($, on) => {
+  on('ui.panes', () => ({ value: [placed(true)] }))
+  const ui = await mountBand($, on, {
+    view: view({ toolWarning: WARN, needsYou: [card('k1')], attach: { session: true, pane: true, mode: 'mirror' } }),
+    connected: true,
+    pageUrl: 'http://127.0.0.1:4517',
+  }, 'mobile')
+  const out = await texts(ui)
+  await ui.unmount()
+  expect(out).toContain('Run check k1')
+  expect(out).not.toContain('Driving from Claude Code')
+  expect(out).not.toContain('Open the page')
+  expect(out).not.toContain('Ask me to install Provengo')
+})
+
+test('when the pane is not placed the band still carries the pane-like rows', async ($, on) => {
+  on('ui.panes', () => ({ value: [placed(false)] }))
+  const ui = await mountBand($, on, {
+    view: view({ toolWarning: WARN, needsYou: [card('k1')], attach: { session: true, pane: true, mode: 'mirror' } }),
+    connected: true,
+    pageUrl: 'http://127.0.0.1:4517',
+  }, 'mobile')
+  const out = await texts(ui)
+  await ui.unmount()
+  expect(out).toContain('Driving from Claude Code')
+  expect(out).toContain('Ask me to install Provengo')
+  expect(out).toContain('Run check k1')
+})
+
+test('in the gap with the pane placed the band stays quiet (the pane shows the cue)', async ($, on) => {
+  on('ui.panes', () => ({ value: [placed(true)] }))
+  const ui = await mountGapBand($, on, { cwd: '/proj', engineFile: true })
+  const out = await texts(ui)
+  await ui.unmount()
+  expect(out).not.toContain("Send any message and I'll reconnect")
+})
+
 test('renders on a mobile surface with Yes/No labels', async ($, on) => {
   const ui = await mountBand($, on, { view: view({ needsYou: [card('k1')] }), connected: true }, 'mobile')
   const out = await texts(ui)
