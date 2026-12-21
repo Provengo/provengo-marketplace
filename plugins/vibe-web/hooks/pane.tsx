@@ -3,7 +3,7 @@ import type { On } from 'claude-code'
 import { answerNeed, canAnswerInline } from './answers'
 import type { AnswerAction } from './answers'
 import { UNBOUND_VIEW } from './paneState'
-import type { PaneNeed, PaneState, PaneSuite } from './paneState'
+import type { PaneNeed, PaneStage, PaneState, PaneSuite } from './paneState'
 import { sendWatchCommand } from './watch'
 
 // The plugin validator only accepts an atom defined in the same file that reads it, so this
@@ -32,14 +32,18 @@ export function suiteLine(s: PaneSuite): string {
 }
 
 // Idle (connected, nothing to show) cue. Terms fail open: only an explicit false blocks.
-export function idleCue(s: { pageUrl?: string; termsAccepted?: boolean; launchedWithRequest?: boolean }): string {
+export function idleCue(s: { pageUrl?: string; termsAccepted?: boolean; launchedWithRequest?: boolean; stage?: PaneStage }): string {
   if (s.termsAccepted === false) {
     const base = 'Waiting for you to accept the Terms of Use in the browser'
     return s.pageUrl ? `${base}: ${s.pageUrl}` : `${base}.`
   }
-  return s.launchedWithRequest
-    ? "Ready — I'm working from your request. Follow along here, or answer at the prompt below."
-    : 'Ready. Tell me which site to test (paste its URL), then what to look at, any logins, and whether to create test data first (it changes the site — use a test copy).'
+  const at = s.pageUrl ? ` at ${s.pageUrl}` : ''
+  // A project is already underway: never fall back to the "tell me which site" invite — say the stage.
+  if (s.stage === 'scanning') return `Scanning the site now — follow along${at}, or answer at the prompt below.`
+  if (s.stage === 'scanned') return `Scan done — review it and pick suites${at}, or ask me here.`
+  if (s.launchedWithRequest) return "Ready — I'm working from your request. Follow along here, or answer at the prompt below."
+  if (s.stage === 'before-scan') return `Ready to scan — tell me what to look at, any logins, and whether to make test data first (it changes the site — use a test copy)${at ? `, or set it up${at}` : ''}.`
+  return 'Ready. Tell me which site to test (paste its URL), then what to look at, any logins, and whether to create test data first (it changes the site — use a test copy).'
 }
 
 export const STALE_BANNER = 'Vibe-testing was updated — fully quit and relaunch Claude Code to finish. /clear is not enough.'
@@ -125,7 +129,7 @@ export const registerPane = (on: On): void => {
           </Box>
         )}
         {isEmpty && !connected && !engineHere && <Text dimColor>Open a project with /pvg-vibe-web.</Text>}
-        {isEmpty && connected && <Text dimColor>{idleCue({ pageUrl, termsAccepted, launchedWithRequest })}</Text>}
+        {isEmpty && connected && <Text dimColor>{idleCue({ pageUrl, termsAccepted, launchedWithRequest, stage: view.stage })}</Text>}
         {shownNeeds.length > 0 && <Text bold>Needs you</Text>}
         {shownNeeds.map(n => (
           <Box key={n.id} flexDirection="column">
@@ -134,7 +138,7 @@ export const registerPane = (on: On): void => {
           </Box>
         ))}
         {/* No Stop button: workingNow is a bare count with no task id, so Stop stays in the page. */}
-        {view.workingNow > 0 && <Text>{view.workingNow} running</Text>}
+        {view.workingNow > 0 && <Text>{view.stage === 'scanning' ? 'Scanning the site now' : `${view.workingNow} running`}</Text>}
         {shownSuites.map(s => (
           <Text key={s.id}>{suiteLine(s)}</Text>
         ))}

@@ -36,10 +36,15 @@ export interface ToolWarning {
   guide?: { action: 'install' | 'update'; platform?: string }
 }
 
+// The project's coarse stage, mirrored from the engine, so the pane can say the right thing.
+export type PaneStage = 'none' | 'before-scan' | 'scanning' | 'scanned' | 'suites'
+
 export interface PaneView {
   suites: PaneSuite[]
   needsYou: PaneNeed[]
   workingNow: number
+  // Optional so older stored views still load; the engine always sends it.
+  stage?: PaneStage
   attach: AttachView
   toolWarning?: ToolWarning | null
 }
@@ -73,6 +78,7 @@ export const UNBOUND_VIEW: PaneView = {
   suites: [],
   needsYou: [],
   workingNow: 0,
+  stage: 'none',
   attach: { session: false, pane: false, mode: 'engine-run' },
   toolWarning: null,
 }

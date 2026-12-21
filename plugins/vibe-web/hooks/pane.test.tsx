@@ -88,6 +88,18 @@ test('undefined terms fail open to the ready cue, never the waiting line', async
   expect(out).not.toContain('Waiting for you to accept')
 })
 
+test('a scanning project says it is scanning, never asking which site', async ($, on) => {
+  const out = await shown($, on, { view: view({ stage: 'scanning' }), connected: true, termsAccepted: true, launchedWithRequest: false, pageUrl: 'http://127.0.0.1:4517' })
+  expect(out).toContain('Scanning the site now')
+  expect(out).not.toContain('Tell me which site to test')
+})
+
+test('a scanned project says to review it, never asking which site', async ($, on) => {
+  const out = await shown($, on, { view: view({ stage: 'scanned' }), connected: true, termsAccepted: true, launchedWithRequest: false, pageUrl: 'http://127.0.0.1:4517' })
+  expect(out).toContain('Scan done — review it and pick suites')
+  expect(out).not.toContain('Tell me which site to test')
+})
+
 test('not connected with content shows the connecting note', async ($, on) => {
   const out = await shown($, on, { view: view({ workingNow: 1 }), connected: false })
   expect(out).toContain('Connecting')
