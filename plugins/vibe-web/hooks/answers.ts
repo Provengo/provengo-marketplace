@@ -12,9 +12,9 @@ export function answerCommand(
   return { cmd: action, id: need.id }
 }
 
-// True when a need can be answered with a button press. Both current kinds can (an approval gets
-// Yes/No, an alert gets Dismiss/Try again). The false branch guards a future need that wants
-// free text, which stays "open in the page".
+// True when a need can be answered with a button press (approval → Yes/No, alert → Dismiss/Try
+// again, card → Yes/No). A 'data' need (a make-test-data wait) returns false: it is answered on
+// the Before I scan page or via the assistant, so the pane shows "Open in the page to reply".
 export function canAnswerInline(need: PaneNeed): boolean {
   return need.kind === 'approval' || need.kind === 'alert' || need.kind === 'card'
 }

@@ -31,6 +31,12 @@ test('a card can be answered inline', () => {
   expect(canAnswerInline(card)).toBe(true)
 })
 
+const dataNeed: PaneNeed = { id: 'data-making', kind: 'data', suiteId: null, title: 'Test data', label: 'A login is needed to make test data — pick the default or enter it on the Before I scan page' }
+
+test('a make-test-data wait is not answered inline (replied to on the page)', () => {
+  expect(canAnswerInline(dataNeed)).toBe(false)
+})
+
 test('answerNeed sends the command when connected', async () => {
   const sent: object[] = []
   const toasts: string[] = []

@@ -14,7 +14,9 @@ export interface PaneSuite {
 
 export interface PaneNeed {
   id: string
-  kind: 'approval' | 'alert' | 'card'
+  // 'data' is a make-test-data wait (login/plan/restore/question/failure): display-only here,
+  // answered on the Before I scan page or via the assistant — never clickable-to-answer in the pane.
+  kind: 'approval' | 'alert' | 'card' | 'data'
   suiteId: string | null
   title: string
   label: string

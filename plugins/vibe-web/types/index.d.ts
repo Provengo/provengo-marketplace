@@ -20,7 +20,7 @@ declare module 'claude-code' {
           }[]
           needsYou: {
             id: string
-            kind: 'approval' | 'alert' | 'card'
+            kind: 'approval' | 'alert' | 'card' | 'data'
             suiteId: string | null
             title: string
             label: string
