@@ -91,11 +91,14 @@ async function settleAll() {
 
 // A project with a live engine: the belt takes the rebind path, which runs the engine's bind
 // command once per reconnect (counted via process.run). `env.sid` is the current session id.
-function seedLiveProject(on: any, env: { sid: string }) {
+function seedLiveProject(on: any, env: { sid: string; gone?: boolean; unreadable?: boolean }) {
   const runs: unknown[] = []
   on('process.hookEnv', () => ({ value: { CLAUDE_CODE_SESSION_ID: env.sid, CLAUDE_PROJECT_DIR: '/proj' } }))
-  on('fs.exists', () => ({ value: true }))
-  on('fs.read', () => ({ value: JSON.stringify({ port: 4517, token: 'tok' }) }))
+  on('fs.exists', (_: any, e: any) => ({ value: !(env.gone && String(e.path).endsWith('engine.json')) }))
+  on('fs.read', () => {
+    if (env.unreadable) throw new Error('no engine')
+    return { value: JSON.stringify({ port: 4517, token: 'tok' }) }
+  })
   on('http.fetch', () => ({ value: { status: 200, ok: true, headers: {}, text: '{}' } }))
   // The pane atom as the watch leaves it when it is not connected.
   on('state.get', () => ({ value: { value: { shape: 'pane-v2', value: { view: UNBOUND_VIEW, connected: false } }, version: 1 } }))
@@ -123,20 +126,62 @@ test('concurrent reconnect callers share one in-flight reconnect (single bind)',
   expect(runs.length).toBe(perReconnect * 2)
 })
 
-test('a lost binding re-fires the belt within the same session id', async ($, on) => {
-  const env = { sid: 'sess-same' }
+const sleep = (ms: number) =>
+  new Promise(r => (globalThis as unknown as { setTimeout(fn: () => void, ms: number): unknown }).setTimeout(() => r(undefined), ms))
+
+test('a healthy engine whose watch is not connected yet does not rebind within the same session', async ($, on) => {
+  const env = { sid: 'sess-healthy' }
   const runs = seedLiveProject(on, env)
   await $.prompt.submit(plain('first'))
   await settleAll()
   const afterFirst = runs.length
   expect(afterFirst).toBeGreaterThan(0)
-  // A prompt straight after the reconnect (watch not yet connected) must not rebind again.
+  // The pane atom says connected=false (watch starting / in backoff) but the engine is up: leave the watch alone.
+  await sleep(2100)
+  await $.prompt.submit(plain('later'))
+  await settleAll()
+  expect(runs.length).toBe(afterFirst)
+})
+
+test('an engine that is really gone re-fires the belt within the same session id, throttled', async ($, on) => {
+  const env: { sid: string; gone?: boolean } = { sid: 'sess-same' }
+  const runs = seedLiveProject(on, env)
+  await $.prompt.submit(plain('first'))
+  await settleAll()
+  const afterFirst = runs.length
+  expect(afterFirst).toBeGreaterThan(0)
+  env.gone = true
+  // Straight after an attempt: throttled, no repeat.
   await $.prompt.submit(plain('immediately after'))
   await settleAll()
   expect(runs.length).toBe(afterFirst)
-  // No watch ever connected here (connected=false): the binding is lost; past the cooldown the belt rebinds.
-  await new Promise(r => (globalThis as unknown as { setTimeout(fn: () => void, ms: number): unknown }).setTimeout(() => r(undefined), 2100))
+  await sleep(2100)
   await $.prompt.submit(plain('after /clear'))
   await settleAll()
   expect(runs.length).toBeGreaterThan(afterFirst)
+})
+
+test('a failed re-fire is throttled: repeated prompts do not repeat the engine start', async ($, on) => {
+  const env = { sid: 'sess-fail', gone: true, unreadable: true }
+  const runs = seedLiveProject(on, env)
+  // The autoload cannot find a live engine afterwards: startAndBind fails, reconnect never succeeds.
+  await $.prompt.submit(plain('a'))
+  await settleAll()
+  const afterFirst = runs.length
+  await $.prompt.submit(plain('b'))
+  await $.prompt.submit(plain('c'))
+  await settleAll()
+  expect(runs.length).toBe(afterFirst)
+})
+test('after /pvg-vibe-stop neither a new session id nor a lost binding restarts the backend', async ($, on) => {
+  const env: { sid: string; gone?: boolean } = { sid: 'sess-stop-1', gone: true }
+  const runs = seedLiveProject(on, env)
+  on('command.run', () => ({ text: 'stopped' }))
+  await $.command.run({ command: 'pvg-vibe-stop', args: '' } as any)
+  await settleAll()
+  const afterStop = runs.length
+  env.sid = 'sess-stop-2'
+  await $.prompt.submit(plain('after /clear'))
+  await settleAll()
+  expect(runs.length).toBe(afterStop)
 })
