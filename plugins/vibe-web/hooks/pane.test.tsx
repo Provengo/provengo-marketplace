@@ -235,12 +235,19 @@ test('engineStale false shows no banner', async ($, on) => {
   expect(out).not.toContain('relaunch')
 })
 
-const WARN = { id: 'provengo', ok: false, detail: 'Provengo is not installed.' }
+const WARN = { id: 'provengo', ok: false, detail: 'Provengo is not installed.', guide: { action: 'install' as const } }
 
 test('a toolWarning shows its detail and the install pointer', async ($, on) => {
   const out = await shown($, on, { view: view({ toolWarning: WARN, workingNow: 1 }), connected: true })
   expect(out).toContain('Provengo is not installed.')
   expect(out).toContain('Ask me to install Provengo')
+})
+
+test('a toolWarning without a guide (install running) shows its detail but no install pointer', async ($, on) => {
+  const installing = { id: 'provengo', ok: false, detail: 'Installing Provengo…' }
+  const out = await shown($, on, { view: view({ toolWarning: installing, workingNow: 1 }), connected: true })
+  expect(out).toContain('Installing Provengo…')
+  expect(out).not.toContain('Ask me to install Provengo')
 })
 
 test('the toolWarning shows in the idle state too', async ($, on) => {

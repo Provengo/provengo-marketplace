@@ -115,7 +115,7 @@ export const registerPane = (on: On): void => {
         {warn && (
           <Box flexDirection="column" borderStyle="round" borderColor="warning" paddingX={1}>
             <Text bold color="warning" wrap="truncate-end">{warn.detail}</Text>
-            <Text bold color="warning">Ask me to install Provengo to build test suites.</Text>
+            {warn.guide && <Text bold color="warning">Ask me to install Provengo to build test suites.</Text>}
           </Box>
         )}
         {!connected && !isEmpty && <Text dimColor>Connecting…</Text>}

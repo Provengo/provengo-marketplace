@@ -115,7 +115,7 @@ test('more than three needs show three plus a +2 more line', async ($, on) => {
   expect(out).toContain('+2 more')
 })
 
-const WARN = { id: 'provengo', ok: false, detail: 'Provengo is not installed.' }
+const WARN = { id: 'provengo', ok: false, detail: 'Provengo is not installed.', guide: { action: 'install' as const } }
 
 async function mountGapBand(
   $: any,
