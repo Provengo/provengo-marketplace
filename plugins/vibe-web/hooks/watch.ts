@@ -2,7 +2,7 @@ import { atom, update } from 'claude-code'
 import type { CoreEngineInterface } from 'claude-code'
 import { hostArgv } from './lib'
 import { UNBOUND_VIEW } from './paneState'
-import type { OutboxItem, PaneState, PaneView, ToolWarning, WatchMsg } from './paneState'
+import type { OutboxItem, PaneStage, PaneState, PaneView, ToolWarning, WatchMsg } from './paneState'
 
 // The plugin validator only accepts an atom defined in the same file that updates it, so this
 // repeats paneState.ts's paneAtom exactly (same address, same shape): both name one stored value.
@@ -50,6 +50,8 @@ const SUSTAINED_MS = 30000
 const MAX_RESTARTS = 6
 const MAX_BUF = 1_000_000
 
+const STAGES: readonly PaneStage[] = ['none', 'before-scan', 'scanning', 'scanned', 'suites']
+
 // A state whose view lacks the expected parts is filled from the unbound view, so drawing never crashes.
 function safeView(v: unknown): PaneView {
   const o = (typeof v === 'object' && v !== null ? v : {}) as Partial<PaneView>
@@ -58,6 +60,7 @@ function safeView(v: unknown): PaneView {
     suites: Array.isArray(o.suites) ? o.suites : [],
     needsYou: Array.isArray(o.needsYou) ? o.needsYou : [],
     workingNow: typeof o.workingNow === 'number' ? o.workingNow : 0,
+    stage: STAGES.includes(o.stage as PaneStage) ? (o.stage as PaneStage) : 'none',
     attach: typeof at === 'object' && at !== null ? { ...UNBOUND_VIEW.attach, ...at } : UNBOUND_VIEW.attach,
     toolWarning: safeWarning(o.toolWarning),
   }

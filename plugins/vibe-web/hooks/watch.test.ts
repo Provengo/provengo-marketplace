@@ -8,6 +8,8 @@ const VIEW: PaneView = {
   suites: [{ id: 's1', title: 'Checkout', status: 'running', percent: 40 }],
   needsYou: [],
   workingNow: 1,
+  // stage must survive safeView's sanitising so the pane can say "scanning" / "scan done" etc.
+  stage: 'scanning',
   attach: { session: true, pane: true, mode: 'engine-run' },
   toolWarning: null,
 }
