@@ -13,8 +13,8 @@ export function answerCommand(
 }
 
 // True when a need can be answered with a button press (approval → Yes/No, alert → Dismiss/Try
-// again, card → Yes/No). A 'data' need (a make-test-data wait) returns false: it is answered on
-// the Before I scan page or via the assistant, so the pane shows "Open in the page to reply".
+// again, card → Yes/No). A 'data' need (a make-test-data wait) returns false: it is answered in
+// chat via the assistant or on the Before I scan page, so the pane shows "Answer in chat, or open the page".
 export function canAnswerInline(need: PaneNeed): boolean {
   return need.kind === 'approval' || need.kind === 'alert' || need.kind === 'card'
 }
