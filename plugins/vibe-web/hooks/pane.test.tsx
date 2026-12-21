@@ -323,3 +323,10 @@ test('an idle suite shows neither marker nor reminder', async ($, on) => {
   expect(out).not.toContain('your turn')
   expect(out).not.toContain('open the page, or ask me here')
 })
+
+test('a working suite shows the working marker, not your turn', async ($, on) => {
+  const out = await shown($, on, { view: view({ suites: [{ id: 's1', title: 'T', status: 'running' } as any] }), connected: true })
+  expect(out).toContain('working')
+  expect(out).not.toContain('your turn')
+  expect(out).not.toContain('open the page, or ask me here')
+})
