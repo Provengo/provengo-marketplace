@@ -346,6 +346,7 @@ export const register: Register = on => {
       setActiveWatch(null)
       reconnectedSessionId = undefined
       lastAttempt = undefined
+      reconnectInFlight = null
       inlinedGuidance = undefined
     } catch {
       // Teardown must never block the session from ending.
