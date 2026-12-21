@@ -94,7 +94,7 @@ export const registerPane = (on: On): void => {
     const answer = (need: PaneNeed, action: AnswerAction) =>
       answerNeed(need, action, { connected, send: sendWatchCommand, toast: t => $.ui.toast(t) })
     const buttons = (n: PaneNeed) => {
-      if (!canAnswerInline(n)) return <Text dimColor>Open in the page to reply</Text>
+      if (!canAnswerInline(n)) return <Text dimColor>Answer in chat, or open the page</Text>
       if (n.kind === 'card') {
         return (
           <Box>

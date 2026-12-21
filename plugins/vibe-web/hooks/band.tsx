@@ -70,7 +70,7 @@ export const registerBand = (on: On): void => {
       answerNeed(need, action, { connected: state.connected, send: sendWatchCommand, toast: t => $.ui.toast(t) })
     // Same per-kind buttons as the pane's.
     const buttons = (n: PaneNeed) => {
-      if (!canAnswerInline(n)) return <Text dimColor>Open in the page to reply</Text>
+      if (!canAnswerInline(n)) return <Text dimColor>Answer in chat, or open the page</Text>
       if (n.kind === 'card') {
         return (
           <Box>

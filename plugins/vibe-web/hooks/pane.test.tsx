@@ -36,6 +36,12 @@ test('an approval need shows its label', async ($, on) => {
   expect(out).toContain('Approve the login plan')
 })
 
+test('a data need shows the answer-in-chat fallback', async ($, on) => {
+  const need = { id: 'd1', kind: 'data', suiteId: null, title: 'T', label: 'Approve the data plan' } as any
+  const out = await shown($, on, { view: view({ needsYou: [need] }), connected: true })
+  expect(out).toContain('Answer in chat, or open the page')
+  expect(out).not.toContain('Open in the page to reply')
+})
 test('a terminal pane hints the focus chord when a button is present', async ($, on) => {
   const need = { id: 'n1', kind: 'approval', suiteId: 's1', title: 'T', label: 'Approve the login plan' } as const
   on('state.get', () => ({ value: { value: { shape: 'pane-v2', value: { view: view({ needsYou: [need] }), connected: true } }, version: 1 } }))

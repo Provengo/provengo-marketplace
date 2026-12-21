@@ -99,7 +99,7 @@ test('a need that cannot be answered inline shows the page hint and no button', 
   const buttons = await ui.findAll({ type: 'Button' })
   await ui.unmount()
   expect(out).toContain('Free text needed')
-  expect(out).toContain('Open in the page to reply')
+  expect(out).toContain('Answer in chat, or open the page')
   expect(buttons).toEqual([])
 })
 
