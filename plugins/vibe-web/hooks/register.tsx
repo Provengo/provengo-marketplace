@@ -438,8 +438,8 @@ export const register: Register = on => {
     defer(() => {
       submitRequest(
         (t) => $.prompt.submit({ text: t }).catch((err) => {
-          // The request never went out, so the context turn did not run: let compose deliver the guidance.
-          if (inlined) inlinedGuidance = undefined
+          // The command turn already carried the guidance as hidden context when command.run returned,
+          // so keep the dedup set: clearing it would make the next compose deliver the guidance twice.
           void $.ui.toast(`vibe-web: couldn't start working on your request — ${String(err)}`)
         }),
         request,
@@ -474,7 +474,9 @@ export const register: Register = on => {
     const sections = [...out.sections]
     const { value } = await $.state.get(GUIDANCE)
     if (typeof value === 'string' && value.trim() !== '') {
-      // The launch request already carried this guidance inline: skip the section once for that turn.
+      // The launch command already carried this guidance as hidden context: skip the section once.
+      // Live-verify caveat: if the host also composes for the command turn itself (before the deferred
+      // submit), that compose consumes this one-shot skip; not testable in the harness, covered by the restart test.
       if (inlinedGuidance !== undefined && inlinedGuidance === value) inlinedGuidance = undefined
       else sections.push({ id: SECTION_ID, text: value, scope: 'session' as const })
     }

@@ -185,37 +185,59 @@ test('after /pvg-vibe-stop neither a new session id nor a lost binding restarts 
   await settleAll()
   expect(runs.length).toBe(afterStop)
 })
-// Drives /pvg-vibe-web through the real handler with the guidance already in state; returns the command
-// result and every prompt text the deferred submit sent.
-async function driveLaunch($: any, on: any, args: string, guidance: string) {
+
+// Drives /pvg-vibe-web through the real handler AND the real engine-start path: the engine "starts",
+// engine.json is readable, bind succeeds, and the engine serves its guidance over http. State is stateful,
+// so the guidance in the result comes from what executeLaunch actually stored. Returns the command result,
+// every prompt text the deferred submit sent, and a compose() that runs prompt.compose and lists section ids.
+async function driveLaunch($: any, on: any, args: string, guidance: string, opts: { submitFails?: boolean } = {}) {
   const submitted: string[] = []
+  const store = new Map<string, unknown>()
   const lsOk = JSON.stringify({ dependencies: { '@provengo/vibe-testing': { version: '9.9.9' } } })
   on('process.hookEnv', () => ({ value: { CLAUDE_CODE_SESSION_ID: 'sess-launch', CLAUDE_PROJECT_DIR: '/proj' } }))
   on('process.run', () => ({ value: { exitCode: 0, stdout: lsOk, stderr: '' } }))
   on('fs.exists', () => ({ value: false }))
   on('fs.list', () => ({ value: [] }))
-  on('fs.read', () => {
-    throw new Error('no engine')
+  on('fs.read', () => ({ value: JSON.stringify({ port: 4517, token: 'tok' }) }))
+  on('http.fetch', () => ({
+    value: { status: 200, ok: true, headers: {}, text: JSON.stringify({ guidance }) },
+  }))
+  const toasts: unknown[] = []
+  on('ui.toast', (_: any, e: any) => {
+    toasts.push(e)
+    return { value: undefined }
   })
-  on('state.set', () => ({ value: { version: 1 } }))
+  on('state.set', (_: any, e: any) => {
+    store.set(e.key, e.value)
+    return { value: { version: 1 } }
+  })
   on('state.get', (_: any, e: any) =>
     e?.key === 'guidance'
-      ? { value: { value: guidance, version: 1 } }
+      ? { value: { value: store.get('guidance') ?? '', version: 1 } }
       : { value: { value: { shape: 'pane-v2', value: { view: UNBOUND_VIEW, connected: false } }, version: 1 } })
   on('prompt.submit', (_: any, e: any) => {
     submitted.push(e.text)
+    if (opts.submitFails) throw new Error('submit refused')
     return { text: e.text }
   })
+  on('prompt.compose', () => ({ sections: [] }))
   const result: any = await $.command.run({ command: 'pvg-vibe-web', args } as any)
   await sleep(50)
   await settleAll()
-  return { result, submitted }
+  const compose = async (): Promise<string[]> => {
+    const out: any = await $.prompt.compose({ promptModel: 'test-model', outputStyle: null, tools: [], traits: [], surfaces: [] } as any)
+    return (out.sections as { id: string }[]).map(s => s.id)
+  }
+  return { result, submitted, compose, store, toasts }
 }
 
 const MARKER = "----- The person's request -----"
+const GUIDE_SECTION = 'vibe-web:assistant'
 
-test('launch delivers the guidance as hidden command context, not in any visible text', async ($, on) => {
-  const { result, submitted } = await driveLaunch($, on, 'scan my site', 'GUIDE-BODY')
+test('launch (real engine-start path) delivers the stored guidance as hidden command context, bare request submitted', async ($, on) => {
+  const { result, submitted, store } = await driveLaunch($, on, 'scan my site', 'GUIDE-BODY')
+  // The guidance was stored by executeLaunch from the engine response, not injected by the stub.
+  expect(store.get('guidance')).toBe('GUIDE-BODY')
   expect(result.context).toEqual(['GUIDE-BODY'])
   expect(String(result.text)).not.toContain('GUIDE-BODY')
   expect(String(result.text)).not.toContain(MARKER)
@@ -226,4 +248,21 @@ test('launch with no request adds no guidance context and submits nothing', asyn
   const { result, submitted } = await driveLaunch($, on, '', 'GUIDE-BODY')
   expect(result.context).toBeUndefined()
   expect(submitted).toEqual([])
+})
+
+test('single delivery: the first compose after a launch skips the guidance section, the next prompt gets it', async ($, on) => {
+  const { result, compose } = await driveLaunch($, on, 'scan my site', 'GUIDE-BODY')
+  expect(result.context).toEqual(['GUIDE-BODY'])
+  expect(await compose()).not.toContain(GUIDE_SECTION)
+  expect(await compose()).toContain(GUIDE_SECTION)
+})
+
+test('a failed submit keeps the dedup: the guidance already went as context, so compose still skips it once', async ($, on) => {
+  const { result, submitted, compose, toasts } = await driveLaunch($, on, 'scan my site', 'GUIDE-BODY', { submitFails: true })
+  expect(result.context).toEqual(['GUIDE-BODY'])
+  expect(submitted).toEqual(['scan my site'])
+  // The failure was surfaced (toast), and it did not clear the dedup.
+  expect(toasts.length).toBe(1)
+  expect(await compose()).not.toContain(GUIDE_SECTION)
+  expect(await compose()).toContain(GUIDE_SECTION)
 })
