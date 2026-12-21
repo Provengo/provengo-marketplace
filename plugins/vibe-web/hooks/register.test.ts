@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { pendingSection } from './register'
+import { briefOnFirstState, pendingSection } from './register'
 import type { PaneNeed } from './paneState'
 
 const need = (over: Partial<PaneNeed> = {}): PaneNeed => ({
@@ -9,6 +9,24 @@ const need = (over: Partial<PaneNeed> = {}): PaneNeed => ({
   title: 'Scan the shop',
   label: "I'll scan the public shop and the admin back office",
   ...over,
+})
+
+test('briefOnFirstState submits once for a qualifying view when briefOnOpen', () => {
+  let n = 0
+  briefOnFirstState(true, { stage: 'scanned', needsYou: [] }, () => void n++)
+  expect(n).toBe(1)
+})
+
+test('briefOnFirstState does not submit when briefOnOpen is false', () => {
+  let n = 0
+  briefOnFirstState(false, { stage: 'scanned', needsYou: [need()] }, () => void n++)
+  expect(n).toBe(0)
+})
+
+test('briefOnFirstState does not submit for a non-qualifying view', () => {
+  let n = 0
+  briefOnFirstState(true, { stage: 'before-scan', needsYou: [] }, () => void n++)
+  expect(n).toBe(0)
 })
 
 test('pendingSection returns undefined when nothing is waiting', () => {

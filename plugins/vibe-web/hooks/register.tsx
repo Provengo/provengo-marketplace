@@ -5,7 +5,7 @@ import { parseStopArgs, parseStopCount, stopMessage } from './stop'
 import { isMainTurn, isPluginOrigin, mirrorPost } from './mirror'
 
 import { bashTouchesEngineOwned, isEngineAgentValue, isEngineOwnedPath } from './guard'
-import { cwdStateOf, executeLaunch, executeRebind, needsReconnect, npmLsArgv, parseCommandArgs, planLaunch, readinessFromProbe, reconnectPlan, shouldRebind, startAndBind, submitRequest } from './launcher'
+import { cwdStateOf, executeLaunch, executeRebind, needsReconnect, npmLsArgv, parseCommandArgs, planLaunch, readinessFromProbe, reconnectPlan, shouldRebind, startAndBind, submitRequest, shouldBrief, BRIEF_INSTRUCTION } from './launcher'
 import type { EngineProbe, LaunchSeams } from './launcher'
 import { registerBand } from './band'
 import { registerPane, STALE_BANNER } from './pane'
@@ -14,7 +14,7 @@ import { probeAttach, startStalePoll } from './stale'
 import { setActiveWatch, setPaneFacts, startWatch } from './watch'
 import type { WatchHandle } from './watch'
 import { UNBOUND_VIEW } from './paneState'
-import type { PaneNeed, PaneState } from './paneState'
+import type { PaneNeed, PaneState, PaneView } from './paneState'
 
 // 0.4.0 is the first engine version shipping daemon lifecycle, mcp, watch, session binding and the mirror routes.
 const MIN_ENGINE = '0.4.0'
@@ -35,6 +35,16 @@ const paneAtom = atom(
 
 // Each turn, surface the items currently waiting in the pane's "Needs you" so the assistant always
 // knows what is pending — even cards raised in an earlier turn or session it has no history of.
+/** On the first streamed view, run `submit` once if briefing is wanted and the view has something to report. */
+export function briefOnFirstState(
+  briefOnOpen: boolean,
+  view: Pick<PaneView, 'stage' | 'needsYou'>,
+  submit: () => void,
+): void {
+  if (!briefOnOpen || !shouldBrief(view)) return
+  submit()
+}
+
 export function pendingSection(needs: readonly PaneNeed[]): { id: string; text: string; scope: 'session' } | undefined {
   if (needs.length === 0) return undefined
   const lines = needs.map((n, i) => `${i + 1}. ${n.label || n.title}`).join('\n')
@@ -129,14 +139,14 @@ async function ensureReconnected($: CoreEngineInterface, env: Record<string, str
     if (plan === 'rebind' && found) {
       if (!shouldRebind({ cwd, sessionId, hasDiscovery: true, engineLive: true })) return
       await executeRebind(makeSeams($), { projectDir: cwd, sessionId, platform, env, found })
-      await attachLiveLink($, { projectDir: cwd, sessionId, found, launchedWithRequest: false })
+      await attachLiveLink($, { projectDir: cwd, sessionId, found, launchedWithRequest: false, briefOnOpen: true })
       reconnectedSessionId = sessionId
       return
     }
     // A project is on disk but no engine is live: autoload it (start + bind), then show the pane.
     const r = await startAndBind(makeSeams($), { projectDir: cwd, sessionId, platform, env })
     if (!r.found) return
-    await attachLiveLink($, { projectDir: cwd, sessionId, found: r.found, launchedWithRequest: false })
+    await attachLiveLink($, { projectDir: cwd, sessionId, found: r.found, launchedWithRequest: false, briefOnOpen: true })
     reconnectedSessionId = sessionId
   } catch {
     // Fail-closed: the session continues normally.
@@ -151,6 +161,7 @@ async function attachLiveLink(
     sessionId: string | undefined
     found: { port: number; token: string; version?: string } | null
     launchedWithRequest: boolean
+    briefOnOpen: boolean
   },
 ): Promise<{ staleNow: boolean }> {
   const { projectDir, found } = args
@@ -211,8 +222,17 @@ async function attachLiveLink(
       clearTimeout: id => timerApi.clearTimeout(id),
     })
   }
+  let firstState = true
   watchHandle = startWatch($, {
     sessionId: args.sessionId,
+    onState: view => {
+      if (!firstState) return
+      firstState = false
+      briefOnFirstState(args.briefOnOpen, view, () => {
+        const defer = (globalThis as unknown as { setTimeout(fn: () => void, ms: number): unknown }).setTimeout
+        defer(() => submitRequest(t => $.prompt.submit({ text: t }).then(() => undefined, () => undefined), BRIEF_INSTRUCTION), 0)
+      })
+    },
     // A message typed on the page: enter it in this session. It re-enters prompt.submit as
     // plugin-origin, which the mirror hook skips, so it is never echoed back to the page.
     onSubmit: async item => {
@@ -331,6 +351,7 @@ export const register: Register = on => {
       sessionId: env.CLAUDE_CODE_SESSION_ID,
       found,
       launchedWithRequest: request !== '',
+      briefOnOpen: false,
     })
     reconnectedSessionId = env.CLAUDE_CODE_SESSION_ID
     // A submit made inline here — while the command's own turn is still active — never starts a
