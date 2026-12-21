@@ -32,9 +32,10 @@ export const registerBand = (on: On): void => {
     const state: PaneState = await read($, paneAtom)
     const needs: PaneNeed[] = state.view.needsYou
     const warn = state.view.toolWarning && state.view.toolWarning.ok === false ? state.view.toolWarning : null
-    // When a surface actually draws the pane it carries the header, page link, Provengo banner and
-    // reconnect cue; the band then shows only the pending needs, to avoid doubling. On a narrow phone
-    // the pane waits undrawn (isPlaced false), so the band carries those "pane-like" rows itself.
+    // When a surface actually draws the pane it carries everything — header, page link, Provengo
+    // banner, reconnect cue AND the pending needs with their buttons — so the band stays quiet, to
+    // avoid showing the same cards twice. On a narrow phone the pane waits undrawn (isPlaced false),
+    // so the band carries the whole view itself.
     let panePlaced = false
     try {
       panePlaced = (await $.ui.panes()).some(p => p.id === 'vibe-web' && p.isPlaced)
@@ -59,6 +60,9 @@ export const registerBand = (on: On): void => {
     const drawHeader = showPaneLike && state.connected
     // A survey owns the band; otherwise draw only when we have something to say.
     if (e.props.hasSurvey) return next(e)
+    // The pane is drawn: it already carries the needs (and everything else), so the band stays quiet
+    // rather than repeat the same cards above the prompt.
+    if (panePlaced) return next(e)
     if (needs.length === 0 && !drawWarn && !drawReconnect) return next(e)
 
     const { Box, Button, Text } = $.ui.resolve(e)

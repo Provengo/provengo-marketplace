@@ -195,7 +195,7 @@ test('a connected band with nothing pending draws no header (stays quiet)', asyn
 
 const placed = (isPlaced: boolean) => ({ id: 'vibe-web', title: 'Vibe-testing', isShown: isPlaced, isFocused: false, isPlaced })
 
-test('when the pane is placed the band drops its pane-like rows and keeps only needs', async ($, on) => {
+test('when the pane is placed the band stays quiet entirely (the pane carries the needs too)', async ($, on) => {
   on('ui.panes', () => ({ value: [placed(true)] }))
   const ui = await mountBand($, on, {
     view: view({ toolWarning: WARN, needsYou: [card('k1')], attach: { session: true, pane: true, mode: 'mirror' } }),
@@ -204,7 +204,8 @@ test('when the pane is placed the band drops its pane-like rows and keeps only n
   }, 'mobile')
   const out = await texts(ui)
   await ui.unmount()
-  expect(out).toContain('Run check k1')
+  // The pane shows the cards; the band must not repeat them above the prompt.
+  expect(out).not.toContain('Run check k1')
   expect(out).not.toContain('Driving from Claude Code')
   expect(out).not.toContain('Open the page')
   expect(out).not.toContain('Ask me to install Provengo')
