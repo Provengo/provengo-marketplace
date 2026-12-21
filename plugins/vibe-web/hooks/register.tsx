@@ -1,4 +1,5 @@
 import type { CoreEngineInterface, Register } from 'claude-code'
+import { atom, read } from 'claude-code'
 import { hostArgv, isEngineStale, pageUrl, probeHealth, readDiscovery, unwrapGuidance } from './lib'
 import { parseStopArgs, parseStopCount, stopMessage } from './stop'
 import { isMainTurn, isPluginOrigin, mirrorPost } from './mirror'
@@ -12,6 +13,8 @@ import { probeTerms, startTermsPoll } from './terms'
 import { probeAttach, startStalePoll } from './stale'
 import { setActiveWatch, setPaneFacts, startWatch } from './watch'
 import type { WatchHandle } from './watch'
+import { UNBOUND_VIEW } from './paneState'
+import type { PaneNeed, PaneState } from './paneState'
 
 // 0.4.0 is the first engine version shipping daemon lifecycle, mcp, watch, session binding and the mirror routes.
 const MIN_ENGINE = '0.4.0'
@@ -20,6 +23,32 @@ const GUIDANCE = { plugin: 'vibe-web', key: 'guidance' } as const
 // The project folder /pvg-vibe-web bound this session to; the mirror posts only when it is set.
 const BOUND = { plugin: 'vibe-web', key: 'boundDir' } as const
 const SECTION_ID = 'vibe-web:assistant'
+const PENDING_SECTION_ID = 'vibe-web:pending'
+
+// The plugin validator only accepts an atom defined in the same file that reads it, so this
+// repeats paneState.ts's paneAtom exactly (same address, shape and initial value).
+const paneAtom = atom(
+  { plugin: 'vibe-web', key: 'pane' } as const,
+  { view: UNBOUND_VIEW, connected: false } as PaneState,
+  { shape: 'pane-v2' },
+)
+
+// Each turn, surface the items currently waiting in the pane's "Needs you" so the assistant always
+// knows what is pending — even cards raised in an earlier turn or session it has no history of.
+export function pendingSection(needs: readonly PaneNeed[]): { id: string; text: string; scope: 'session' } | undefined {
+  if (needs.length === 0) return undefined
+  const lines = needs.map((n, i) => `${i + 1}. ${n.label || n.title}`).join('\n')
+  return {
+    id: PENDING_SECTION_ID,
+    scope: 'session',
+    text:
+      `----- Waiting for the person -----\n` +
+      `These items are shown in the pane's "Needs you" right now and are still waiting for the person. ` +
+      `Do not tell the person that nothing is waiting or that there are no open questions. ` +
+      `When they refer to these, or approve them (for example "yes", "do both", "go on with them"), ` +
+      `resolve them as your guidance says — Confirm cards via list_pending_cards then answer_card, only on their explicit approval:\n${lines}`,
+  }
+}
 
 // The host may strip the prompt.compose hook, so the launch-fetched guidance rides in front of the driven request.
 export function withGuidance(guidance: string | undefined, request: string): string {
@@ -335,14 +364,19 @@ export const register: Register = on => {
 
   on('prompt.compose', async ($, e, next) => {
     const out = await next(e)
+    const sections = [...out.sections]
     const { value } = await $.state.get(GUIDANCE)
-    if (typeof value !== 'string' || value.trim() === '') return out
-    return {
-      sections: [
-        ...out.sections,
-        { id: SECTION_ID, text: value, scope: 'session' as const },
-      ],
+    if (typeof value === 'string' && value.trim() !== '') {
+      sections.push({ id: SECTION_ID, text: value, scope: 'session' as const })
     }
+    try {
+      const state = await read($, paneAtom)
+      const pending = pendingSection(state.view.needsYou)
+      if (pending) sections.push(pending)
+    } catch {
+      // Pending-items awareness is best-effort; never block prompt composition.
+    }
+    return { sections }
   })
 
   // Fail-closed guard: the session must not write the engine-owned project files directly.

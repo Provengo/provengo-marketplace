@@ -1,4 +1,39 @@
 import { expect, test } from 'claude-code/testing'
+import { pendingSection } from './register'
+import type { PaneNeed } from './paneState'
+
+const need = (over: Partial<PaneNeed> = {}): PaneNeed => ({
+  id: 'n1',
+  kind: 'card',
+  suiteId: null,
+  title: 'Scan the shop',
+  label: "I'll scan the public shop and the admin back office",
+  ...over,
+})
+
+test('pendingSection returns undefined when nothing is waiting', () => {
+  expect(pendingSection([])).toBeUndefined()
+})
+
+test('pendingSection lists each pending item, numbered, with the no-nothing-waiting instruction', () => {
+  const s = pendingSection([
+    need({ id: 'a', label: "I'll save the shop's restore command and your notes" }),
+    need({ id: 'b', label: "I'll scan the public shop and the admin back office" }),
+  ])
+  expect(s).toBeDefined()
+  expect(s!.id).toBe('vibe-web:pending')
+  expect(s!.scope).toBe('session')
+  expect(s!.text).toContain("1. I'll save the shop's restore command and your notes")
+  expect(s!.text).toContain("2. I'll scan the public shop and the admin back office")
+  expect(s!.text).toContain('Do not tell the person that nothing is waiting')
+  expect(s!.text).toContain('list_pending_cards')
+  expect(s!.text).toContain('answer_card')
+})
+
+test('pendingSection falls back to the title when a need has no label', () => {
+  const s = pendingSection([need({ label: '', title: 'Approve the run' })])
+  expect(s!.text).toContain('1. Approve the run')
+})
 
 test('session.start registers the command and passes the event through', async ($, on) => {
   const names: string[] = []
