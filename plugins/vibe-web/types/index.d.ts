@@ -15,6 +15,7 @@ declare module 'claude-code' {
             percent?: number
             stage?: string
             activity?: string
+            testsOutdated?: boolean
             latestRun?: { status: 'running' | 'done'; finished?: number; total?: number | null; summary?: string }
           }[]
           needsYou: {
@@ -27,9 +28,21 @@ declare module 'claude-code' {
             cardId?: string
           }[]
           workingNow: number
+          stage?: 'none' | 'before-scan' | 'scanning' | 'scanned' | 'suites'
           attach: { session: boolean; pane: boolean; mode: 'engine-run' | 'mirror' | 'informational' }
+          toolWarning?: {
+            id: string
+            ok: boolean
+            detail: string
+            hint?: string
+            guide?: { action: 'install' | 'update'; platform?: string }
+          } | null
         }
         connected: boolean
+        pageUrl?: string
+        termsAccepted?: boolean
+        launchedWithRequest?: boolean
+        engineStale?: boolean
       }>
     }
   }

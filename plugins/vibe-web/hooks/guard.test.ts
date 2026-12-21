@@ -36,6 +36,24 @@ test('isEngineOwnedPath: a .. escape out of the project is not owned', async () 
   expect(isEngineOwnedPath(D, '../shop2/.vibe/x')).toBe(false)
 })
 
+test('isEngineOwnedPath: exotic path shapes fail closed', async () => {
+  expect(isEngineOwnedPath('C:\\proj\\shop', '\\\\?\\C:\\proj\\shop\\.vibe\\engine.json')).toBe(true)
+  expect(isEngineOwnedPath(D, '\\\\.\\C:\\proj\\shop\\.VIBE\\x')).toBe(true)
+  expect(isEngineOwnedPath(D, '\\\\server\\share\\proj\\shop\\.vibe\\x')).toBe(true)
+  expect(isEngineOwnedPath(D, '\\\\?\\UNC\\server\\share\\vibe.json')).toBe(true)
+  expect(isEngineOwnedPath(D, '//server/share/.vibe/x')).toBe(true)
+  expect(isEngineOwnedPath(D, `${D}/vibe.json`)).toBe(true)
+  expect(isEngineOwnedPath(D, '\\\\?\\C:\\proj\\shop\\src\\app.ts')).toBe(false)
+  expect(isEngineOwnedPath(D, `${D}/src/app.ts`)).toBe(false)
+  expect(isEngineOwnedPath(D, `${D}/README.md`)).toBe(false)
+})
+
+test('bashTouchesEngineOwned: quote-spliced tokens are rejoined', async () => {
+  expect(bashTouchesEngineOwned(D, 'rm .vi"be"/state.json')).toBe(true)
+  expect(bashTouchesEngineOwned(D, "rm .v'i'be/state.json")).toBe(true)
+  expect(bashTouchesEngineOwned(D, 'echo "hi" > notes.md')).toBe(false)
+})
+
 test('isEngineOwnedPath: no project directory means nothing to protect', async () => {
   expect(isEngineOwnedPath('', `${D}/.vibe/engine.json`)).toBe(false)
   expect(isEngineOwnedPath(undefined, '.vibe/engine.json')).toBe(false)

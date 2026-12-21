@@ -24,6 +24,14 @@ const isAbsolutePath = (p: string): boolean => /^([A-Za-z]:)?[\\/]/.test(p)
  */
 export function isEngineOwnedPath(projectDir: string | undefined | null, targetPath: string): boolean {
   if (!projectDir || !targetPath) return false
+  // Fail closed on shapes a lexical check cannot resolve: Windows extended-length (\\?\), device (\\.\)
+  // and UNC (\\host\share, //host/share) paths can still reach <project>/.vibe, so any such path that
+  // names a .vibe segment or vibe.json is treated as owned, whatever root it resolves under.
+  // (Symlinks and 8.3 short names remain a lexical blind spot; the engine's --restricted agents are the boundary.)
+  if (/^[\\/]{2}/.test(targetPath)) {
+    const segs = targetPath.split(/[\\/]+/).map(s => s.toLowerCase())
+    if (segs.includes('.vibe') || segs[segs.length - 1] === 'vibe.json') return true
+  }
   const root = normalize(projectDir).toLowerCase()
   if (root === '' || root === '/') return false
   const t = (isAbsolutePath(targetPath) ? normalize(targetPath) : normalize(`${root}/${targetPath}`)).toLowerCase()
@@ -37,7 +45,9 @@ export function isEngineOwnedPath(projectDir: string | undefined | null, targetP
 export function bashTouchesEngineOwned(projectDir: string | undefined | null, command: string): boolean {
   if (!projectDir || !command) return false
   // Best-effort only: the real boundary is the engine and its --restricted agents.
+  // Strip simple quotes first so quote-spliced words rejoin (rm .vi"be"/state.json -> .vibe/state.json).
   return command
+    .replace(/["']/g, '')
     .split(/[\s"'`;|&<>()=,]+/)
     .some(word => word !== '' && isEngineOwnedPath(projectDir, word))
 }

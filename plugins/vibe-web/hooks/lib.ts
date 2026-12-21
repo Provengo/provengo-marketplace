@@ -56,6 +56,9 @@ export function pageUrl(port: number): string {
 }
 
 // On Windows a globally installed command is a .cmd shim and there is no shell, so run it through cmd.
+// Note: cmd.exe re-parses its arguments, so a project path containing `&` or `^` relies on the host's
+// quoting of the argv entry. The variable args (project dir, session id, numeric port URL) are not
+// attacker-controlled; we do not caret-escape because that would corrupt already-quoted paths with spaces.
 export function hostArgv(platform: string, argv: string[]): string[] {
   return platform === 'win32' ? ['cmd', '/c', ...argv] : argv
 }
