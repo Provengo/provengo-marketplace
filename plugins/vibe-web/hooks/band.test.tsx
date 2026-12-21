@@ -170,6 +170,29 @@ test('the Provengo banner shows alongside pending needs', async ($, on) => {
   expect(out).toContain('Run check k1')
 })
 
+test('on restart the connected band shows the driving header and page link above needs', async ($, on) => {
+  const ui = await mountBand($, on, {
+    view: view({ needsYou: [card('k1')], attach: { session: true, pane: true, mode: 'mirror' } }),
+    connected: true,
+    pageUrl: 'http://127.0.0.1:4517',
+  }, 'mobile')
+  const out = await texts(ui)
+  await ui.unmount()
+  expect(out).toContain('Driving from Claude Code')
+  expect(out).toContain('Open the page: http://127.0.0.1:4517')
+  expect(out).toContain('Run check k1')
+})
+
+test('a connected band with nothing pending draws no header (stays quiet)', async ($, on) => {
+  const ui = await mountBand($, on, { view: view({ attach: { session: true, pane: true, mode: 'mirror' } }), connected: true, pageUrl: 'http://127.0.0.1:4517' })
+  const out = await texts(ui)
+  const buttons = await ui.findAll({ type: 'Button' })
+  await ui.unmount()
+  expect(out).not.toContain('Driving from Claude Code')
+  expect(out).not.toContain('Open the page')
+  expect(buttons).toEqual([])
+})
+
 test('renders on a mobile surface with Yes/No labels', async ($, on) => {
   const ui = await mountBand($, on, { view: view({ needsYou: [card('k1')] }), connected: true }, 'mobile')
   const out = await texts(ui)

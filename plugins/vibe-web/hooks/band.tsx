@@ -17,6 +17,14 @@ const paneAtom = atom(
 // At most this many pending items draw in the band; the rest are a "+N more" line.
 const K = 3
 
+// Mirrors pane.tsx's HEADERS: on a narrow phone no pane docks, so the band carries the same
+// "what is driving this" header and page link that the pane shows when connected.
+const HEADERS: Record<string, string> = {
+  mirror: 'Driving from Claude Code',
+  informational: 'Open in the page to drive',
+  'engine-run': 'Vibe-testing',
+}
+
 // The needs-you band above the prompt. It draws on every surface, including the mobile app, which
 // docks no pane. It is quiet (adds no row) when nothing is pending or a survey holds the band.
 export const registerBand = (on: On): void => {
@@ -70,8 +78,11 @@ export const registerBand = (on: On): void => {
       )
     }
 
+    const header = HEADERS[state.view.attach.mode] ?? 'Vibe-testing'
     return (
       <Box flexDirection="column">
+        {state.connected && <Text bold>{header}</Text>}
+        {state.connected && state.pageUrl && <Text dimColor wrap="truncate-end">{`Open the page: ${state.pageUrl}`}</Text>}
         {warn && (
           <Box flexDirection="column" borderStyle="round" borderColor="yellow" paddingX={1}>
             <Text bold color="yellow" wrap="truncate-end">{warn.detail}</Text>
