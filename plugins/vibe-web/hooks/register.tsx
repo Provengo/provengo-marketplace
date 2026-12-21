@@ -33,8 +33,6 @@ const paneAtom = atom(
   { shape: 'pane-v2' },
 )
 
-// Each turn, surface the items currently waiting in the pane's "Needs you" so the assistant always
-// knows what is pending — even cards raised in an earlier turn or session it has no history of.
 /** On the first streamed view, run `submit` once if briefing is wanted and the view has something to report. */
 export function briefOnFirstState(
   briefOnOpen: boolean,
@@ -45,6 +43,8 @@ export function briefOnFirstState(
   submit()
 }
 
+// Each turn, surface the items currently waiting in the pane's "Needs you" so the assistant always
+// knows what is pending — even cards raised in an earlier turn or session it has no history of.
 export function pendingSection(needs: readonly PaneNeed[]): { id: string; text: string; scope: 'session' } | undefined {
   if (needs.length === 0) return undefined
   const lines = needs.map((n, i) => `${i + 1}. ${n.label || n.title}`).join('\n')
