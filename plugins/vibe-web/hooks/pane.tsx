@@ -108,20 +108,20 @@ export const registerPane = (on: On): void => {
         <Text bold>{HEADERS[view.attach.mode] ?? 'Vibe-testing'}</Text>
         {connected && pageUrl && <Text dimColor>{`Open the page: ${pageUrl}`}</Text>}
         {engineStale === true && (
-          <Box borderStyle="round" borderColor="yellow" paddingX={1}>
-            <Text bold color="yellow">{STALE_BANNER}</Text>
+          <Box borderStyle="round" borderColor="warning" paddingX={1}>
+            <Text bold color="warning">{STALE_BANNER}</Text>
           </Box>
         )}
         {warn && (
-          <Box flexDirection="column" borderStyle="round" borderColor="yellow" paddingX={1}>
-            <Text bold color="yellow" wrap="truncate-end">{warn.detail}</Text>
-            <Text bold color="yellow">Ask me to install Provengo to build test suites.</Text>
+          <Box flexDirection="column" borderStyle="round" borderColor="warning" paddingX={1}>
+            <Text bold color="warning" wrap="truncate-end">{warn.detail}</Text>
+            <Text bold color="warning">Ask me to install Provengo to build test suites.</Text>
           </Box>
         )}
         {!connected && !isEmpty && <Text dimColor>Connecting…</Text>}
         {isEmpty && !connected && engineHere && (
-          <Box borderStyle="round" borderColor="yellow" paddingX={1}>
-            <Text bold color="yellow">This folder's Vibe-testing backend is running. Send any message and I'll reconnect — or run /pvg-vibe-web.</Text>
+          <Box borderStyle="round" borderColor="warning" paddingX={1}>
+            <Text bold color="warning">This folder's Vibe-testing backend is running. Send any message and I'll reconnect — or run /pvg-vibe-web.</Text>
           </Box>
         )}
         {isEmpty && !connected && !engineHere && <Text dimColor>Open a project with /pvg-vibe-web.</Text>}

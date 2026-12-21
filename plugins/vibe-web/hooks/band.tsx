@@ -97,14 +97,14 @@ export const registerBand = (on: On): void => {
         {drawHeader && <Text bold>{header}</Text>}
         {drawHeader && state.pageUrl && <Text dimColor wrap="truncate-end">{`Open the page: ${state.pageUrl}`}</Text>}
         {showPaneLike && warn && (
-          <Box flexDirection="column" borderStyle="round" borderColor="yellow" paddingX={1}>
-            <Text bold color="yellow" wrap="truncate-end">{warn.detail}</Text>
-            <Text bold color="yellow">Ask me to install Provengo to build test suites.</Text>
+          <Box flexDirection="column" borderStyle="round" borderColor="warning" paddingX={1}>
+            <Text bold color="warning" wrap="truncate-end">{warn.detail}</Text>
+            <Text bold color="warning">Ask me to install Provengo to build test suites.</Text>
           </Box>
         )}
         {drawReconnect && (
-          <Box borderStyle="round" borderColor="yellow" paddingX={1}>
-            <Text bold color="yellow">This folder's Vibe-testing backend is running. Send any message and I'll reconnect — or run /pvg-vibe-web.</Text>
+          <Box borderStyle="round" borderColor="warning" paddingX={1}>
+            <Text bold color="warning">This folder's Vibe-testing backend is running. Send any message and I'll reconnect — or run /pvg-vibe-web.</Text>
           </Box>
         )}
         {needs.slice(0, K).map(n => (
