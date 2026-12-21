@@ -60,12 +60,6 @@ export function pendingSection(needs: readonly PaneNeed[]): { id: string; text: 
   }
 }
 
-// The host may strip the prompt.compose hook, so the launch-fetched guidance rides in front of the driven request.
-export function withGuidance(guidance: string | undefined, request: string): string {
-  if (typeof guidance !== 'string' || guidance.trim() === '') return request
-  return `${guidance}\n\n----- The person's request -----\n${request}`
-}
-
 // One live watch client per session; a second /pvg-vibe-web stops and replaces it.
 let watchHandle: WatchHandle | undefined
 // The terms poller lives and dies with the watch handle.
@@ -82,7 +76,7 @@ const RECONNECT_COOLDOWN_MS = 2000
 const RECONNECT_TIMEOUT_MS = 30_000
 // Set by /pvg-vibe-stop: the person shut the backend down on purpose, so the belt must not restart it.
 let stoppedByUser = false
-// The guidance last inlined into a deferred submit; the next compose skips its section once so it is not doubled.
+// The guidance last delivered as the launch turn's hidden command context; the next compose skips its section once so it is not doubled.
 let inlinedGuidance: string | undefined
 const TERMS_POLL_MS = 3000
 
@@ -434,26 +428,28 @@ export const register: Register = on => {
     // turn: $.prompt.submit starts one only once the session is idle. Defer to a macrotask so it
     // runs after this hook returns, the same idle moment the page-message path submits from
     // (onSubmit, above). Surface a failure instead of hiding it, so a silent drop is visible.
+    // The guidance executeLaunch stored rides as the command's hidden context (the person never sees it), not in the visible request.
+    const { value: stored } = await $.state.get(GUIDANCE).catch(() => ({ value: undefined }))
+    const guidance = typeof stored === 'string' && stored.trim() !== '' ? stored : undefined
+    // Delivered as context for this turn, so the next prompt.compose must not add the same guidance again.
+    const inlined = request !== '' && guidance !== undefined
+    if (inlined) inlinedGuidance = guidance
     const defer = (globalThis as unknown as { setTimeout(fn: () => void, ms: number): unknown }).setTimeout
     defer(() => {
-      void (async () => {
-        // Read inside the callback: the guidance is stored by executeLaunch before this runs, and read late stays current.
-        const { value } = await $.state.get(GUIDANCE).catch(() => ({ value: undefined }))
-        const guidance = typeof value === 'string' ? value : undefined
-        // Inlined here, so the next prompt.compose must not add the same guidance again; if the host strips compose, this stays the only delivery.
-        const inlined = request !== '' && guidance !== undefined && guidance.trim() !== ''
-        if (inlined) inlinedGuidance = guidance
-        submitRequest(
-          (t) => $.prompt.submit({ text: t }).catch((err) => {
-            // The request never went out, so the guidance did not arrive inline: let compose deliver it.
-            if (inlined) inlinedGuidance = undefined
-            void $.ui.toast(`vibe-web: couldn't start working on your request — ${String(err)}`)
-          }),
-          request === '' ? request : withGuidance(guidance, request),
-        )
-      })()
+      submitRequest(
+        (t) => $.prompt.submit({ text: t }).catch((err) => {
+          // The request never went out, so the context turn did not run: let compose deliver the guidance.
+          if (inlined) inlinedGuidance = undefined
+          void $.ui.toast(`vibe-web: couldn't start working on your request — ${String(err)}`)
+        }),
+        request,
+      )
     }, 0)
-    return { text: staleNow ? `${STALE_BANNER}\n\n${text}` : text }
+    return {
+      text: staleNow ? `${STALE_BANNER}\n\n${text}` : text,
+      // Empty request: nothing is driven this turn, so compose delivers the guidance on the person's next prompt.
+      context: inlined ? [guidance] : undefined,
+    }
   })
 
   on('turn.complete', async ($, e, next) => {
