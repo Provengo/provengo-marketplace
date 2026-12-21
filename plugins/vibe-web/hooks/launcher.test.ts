@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { executeLaunch, parseCommandArgs, planLaunch, submitRequest } from './launcher'
+import { BRIEF_INSTRUCTION, executeLaunch, parseCommandArgs, planLaunch, shouldBrief, submitRequest } from './launcher'
 
 const ready = { ready: true }
 
@@ -414,4 +414,21 @@ test('needsReconnect: only a non-empty session id not yet reconnected', () => {
   expect(needsReconnect('a', undefined)).toBe(true)
   expect(needsReconnect('a', 'a')).toBe(false)
   expect(needsReconnect('a', 'b')).toBe(true)
+})
+
+test('shouldBrief: a scanned or suites stage is worth briefing', () => {
+  expect(shouldBrief({ stage: 'scanned', needsYou: [] })).toBe(true)
+  expect(shouldBrief({ stage: 'suites', needsYou: [] })).toBe(true)
+})
+test('shouldBrief: nothing scanned and nothing waiting is not', () => {
+  expect(shouldBrief({ stage: 'before-scan', needsYou: [] })).toBe(false)
+  expect(shouldBrief({ stage: 'scanning', needsYou: [] })).toBe(false)
+  expect(shouldBrief({ stage: 'none', needsYou: [] })).toBe(false)
+})
+test('shouldBrief: a waiting item is worth briefing at any stage', () => {
+  expect(shouldBrief({ stage: 'before-scan', needsYou: [{ id: 'a1' } as never] })).toBe(true)
+})
+test('BRIEF_INSTRUCTION reads as a short status ask', () => {
+  expect(BRIEF_INSTRUCTION).toMatch(/status|briefing/i)
+  expect(BRIEF_INSTRUCTION.length).toBeLessThan(300)
 })

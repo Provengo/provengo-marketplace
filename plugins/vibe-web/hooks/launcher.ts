@@ -1,5 +1,15 @@
 // The /pvg-vibe-web launcher: a pure planner plus the ordered orchestration over injected seams.
 import { engineReadiness, hostArgv, isNpmLsJson, osOpenArgv, pageUrl, parseDiscovery, parseGlobalEngineVersion } from './lib'
+import type { PaneView } from './paneState'
+
+/** True when the first streamed view has something worth a status briefing. */
+export function shouldBrief(view: Pick<PaneView, 'stage' | 'needsYou'>): boolean {
+  return view.stage === 'scanned' || view.stage === 'suites' || view.needsYou.length > 0
+}
+
+/** The short opening ask the plugin submits on first open of an existing project. */
+export const BRIEF_INSTRUCTION =
+  'Give me a short status briefing of this project: the stage, the suggested test suites, anything waiting on me, and the next step.'
 
 export type LaunchPlan =
   | { kind: 'guide-install'; text: string }
