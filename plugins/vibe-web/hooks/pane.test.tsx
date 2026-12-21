@@ -35,6 +35,22 @@ test('an approval need shows its label', async ($, on) => {
   expect(out).toContain('Approve the login plan')
 })
 
+test('a terminal pane hints the focus chord when a button is present', async ($, on) => {
+  const need = { id: 'n1', kind: 'approval', suiteId: 's1', title: 'T', label: 'Approve the login plan' } as const
+  on('state.get', () => ({ value: { value: { shape: 'pane-v2', value: { view: view({ needsYou: [need] }), connected: true } }, version: 1 } }))
+  on('session.cwd', () => ({ value: '' }))
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  const out = (await ui.findAll({ type: 'Text' })).map((n: { text: string }) => n.text).join('\n')
+  await ui.unmount()
+  expect(out).toContain('Ctrl-X then Tab')
+})
+
+test('a non-terminal pane omits the focus-chord hint', async ($, on) => {
+  const need = { id: 'n1', kind: 'approval', suiteId: 's1', title: 'T', label: 'Approve the login plan' } as const
+  const out = await shown($, on, { view: view({ needsYou: [need] }), connected: true })
+  expect(out).not.toContain('Ctrl-X then Tab')
+})
+
 test('workingNow shows a running count', async ($, on) => {
   const out = await shown($, on, { view: view({ workingNow: 2 }), connected: true })
   expect(out).toContain('2 running')

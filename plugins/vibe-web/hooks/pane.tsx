@@ -75,7 +75,10 @@ export const registerPane = (on: On): void => {
     // Each need draws two rows (a one-line label and its Yes/No), so reserve both: a long
     // label must never push its buttons past the pane's bottom on a short terminal.
     const NEED_ROWS = 2
-    const heading = needs.length > 0 ? 1 : 0
+    // In a terminal the buttons are reached with a focus chord, so a one-line hint sits under the
+    // heading; reserve its row (only when there are needs on a terminal) so a card is never pushed off.
+    const hintRow = needs.length > 0 && e.surface === 'terminal' ? 1 : 0
+    const heading = (needs.length > 0 ? 1 : 0) + hintRow
     const shownNeeds = needs.slice(0, Math.max(0, Math.floor((room - heading) / NEED_ROWS)))
     const shownSuites = view.suites.slice(0, Math.max(0, room - heading - shownNeeds.length * NEED_ROWS))
 
@@ -131,6 +134,9 @@ export const registerPane = (on: On): void => {
         {isEmpty && !connected && !engineHere && <Text dimColor>Open a project with /pvg-vibe-web.</Text>}
         {isEmpty && connected && <Text dimColor>{idleCue({ pageUrl, termsAccepted, launchedWithRequest, stage: view.stage })}</Text>}
         {shownNeeds.length > 0 && <Text bold>Needs you</Text>}
+        {e.surface === 'terminal' && shownNeeds.some(n => canAnswerInline(n)) && (
+          <Text dimColor>Ctrl-X then Tab to focus a button, Enter to choose.</Text>
+        )}
         {shownNeeds.map(n => (
           <Box key={n.id} flexDirection="column">
             <Text wrap="truncate-end">{n.label}</Text>
