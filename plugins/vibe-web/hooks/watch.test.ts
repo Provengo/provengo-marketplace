@@ -160,7 +160,33 @@ test('watch client: state updates the atom; malformed lines are skipped; submit 
   h.stop()
 })
 
-test('watch client: a line split across chunks is reassembled', async ($, _on) => {
+test('watch client: onState fires with each state view and a throw does not stop the reader', async ($, _on) => {
+  const host = fakeHost()
+  const seen: PaneView[] = []
+  const submits: unknown[] = []
+  const d = mkDollar($, host, 's')
+  const h = startWatch(d, {
+    onSubmit: i => submits.push(i),
+    onError: () => {},
+    onState: v => {
+      seen.push(v)
+      throw new Error('boom')
+    },
+    platform: 'linux',
+  })
+  await settle()
+  host.out(0, JSON.stringify({ t: 'state', view: VIEW }) + '\n')
+  await settle()
+  expect(seen).toEqual([VIEW])
+
+  const item = { kind: 'ask', text: 'still here?', id: 'q2', at: 'now' }
+  host.out(0, JSON.stringify({ t: 'submit', item }) + '\n')
+  await settle()
+  expect(submits).toEqual([item])
+  h.stop()
+})
+
+test('watch client: a line split across chunks is reassembled',async ($, _on) => {
   const host = fakeHost()
   const d = mkDollar($, host, 's')
   const h = startWatch(d, { onSubmit: () => {}, onError: () => {}, platform: 'linux' })

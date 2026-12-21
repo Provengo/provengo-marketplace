@@ -28,6 +28,7 @@ export type WatchDollar = Pick<CoreEngineInterface, 'state' | 'process' | 'env'>
 export interface WatchOpts {
   onSubmit(item: OutboxItem): void
   onError(message: string): void
+  onState?: (view: PaneView) => void
   platform?: string
   sessionId?: string
   // Seams for tests.
@@ -121,6 +122,7 @@ export function startWatch($: WatchDollar, opts: WatchOpts): WatchHandle {
       if (msg.t === 'state') {
         const view = safeView(msg.view)
         void update($, paneAtom, s => ({ ...s, view, connected: true })).catch(() => undefined)
+        opts.onState?.(view)
       } else if (msg.t === 'submit') opts.onSubmit(msg.item)
       else opts.onError(msg.message)
     } catch {
