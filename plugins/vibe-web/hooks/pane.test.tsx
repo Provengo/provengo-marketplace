@@ -21,6 +21,8 @@ const view = (o: Partial<PaneView>): PaneView => ({ ...UNBOUND_VIEW, ...o })
 
 async function shown($: any, on: any, state: PaneState): Promise<string> {
   on('state.get', () => ({ value: { value: { shape: 'pane-v2', value: state }, version: 1 } }))
+  // Default: no project folder, so the pre-connect gap resolves to the calm open-a-project line.
+  on('session.cwd', () => ({ value: '' }))
   const ui = await $.ui.mount(PANE)
   const nodes = await ui.findAll({ type: 'Text' })
   await ui.unmount()
@@ -147,12 +149,39 @@ test('pressing a button while disconnected toasts the plain message', async ($, 
 test('a stored pane-v1 value is declined after the shape bump and the initial view shows', async ($, on) => {
   const stale = { view: view({ needsYou: [{ id: 'old', kind: 'approval', suiteId: null, title: 'T', label: 'STALE-V1-LABEL' }] }), connected: true }
   on('state.get', () => ({ value: { value: { shape: 'pane-v1', value: stale }, version: 1 } }))
+  on('session.cwd', () => ({ value: '' }))
   const ui = await $.ui.mount(PANE)
   const nodes = await ui.findAll({ type: 'Text' })
   await ui.unmount()
   const out = nodes.map((n: { text: string }) => n.text).join('\n')
   expect(out).not.toContain('STALE-V1-LABEL')
   expect(out).toContain('Open a project with /pvg-vibe-web.')
+})
+
+async function shownInGap(
+  $: any,
+  on: any,
+  opts: { cwd: string; engineFile: boolean },
+): Promise<string> {
+  on('state.get', () => ({ value: { value: { shape: 'pane-v2', value: { view: UNBOUND_VIEW, connected: false } }, version: 1 } }))
+  on('session.cwd', () => ({ value: opts.cwd }))
+  on('fs.exists', () => ({ value: opts.engineFile }))
+  const ui = await $.ui.mount(PANE)
+  const nodes = await ui.findAll({ type: 'Text' })
+  await ui.unmount()
+  return nodes.map((n: { text: string }) => n.text).join('\n')
+}
+
+test('the pre-connect gap with a live engine marker shows the loud reconnect line', async ($, on) => {
+  const out = await shownInGap($, on, { cwd: '/proj', engineFile: true })
+  expect(out).toContain("Send any message and I'll reconnect")
+  expect(out).not.toContain('Open a project with /pvg-vibe-web.')
+})
+
+test('the pre-connect gap with no engine marker shows the calm open-a-project line', async ($, on) => {
+  const out = await shownInGap($, on, { cwd: '/proj', engineFile: false })
+  expect(out).toContain('Open a project with /pvg-vibe-web.')
+  expect(out).not.toContain("Send any message and I'll reconnect")
 })
 
 test('a connected pane with a url always shows the page link, even with needs and suites', async ($, on) => {

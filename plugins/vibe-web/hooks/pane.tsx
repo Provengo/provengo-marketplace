@@ -52,10 +52,22 @@ export const registerPane = (on: On): void => {
     const { view, connected, pageUrl, termsAccepted, launchedWithRequest, engineStale } = state
     const needs: PaneNeed[] = view.needsYou
     const isEmpty = view.suites.length === 0 && needs.length === 0 && view.workingNow === 0
+    // In the pre-connect gap (notably right after /clear, before the first message rebinds),
+    // read the engine's own marker so we can tell "a backend is live in this folder — a message
+    // reconnects it" from "no project here — start one". Only in the gap, so the hot path pays nothing.
+    let engineHere = false
+    if (isEmpty && !connected) {
+      try {
+        const cwd = await $.session.cwd()
+        engineHere = cwd !== '' && (await $.fs.exists(`${cwd}/.vibe/engine.json`))
+      } catch {
+        engineHere = false
+      }
+    }
     // Header, working line and chrome take a few rows; the rest is for the lists.
-    // The Provengo notice is one wrapped-truncated line plus its pointer line.
+    // The Provengo notice is a two-line boxed banner (two content rows + two border rows).
     const warn = view.toolWarning && view.toolWarning.ok === false ? view.toolWarning : null
-    const room = Math.max(1, (e.viewport?.rows ?? 24) - 5 - (engineStale === true ? 3 : 0) - (warn ? 2 : 0))
+    const room = Math.max(1, (e.viewport?.rows ?? 24) - 5 - (engineStale === true ? 3 : 0) - (warn ? 4 : 0))
     // Each need draws two rows (a one-line label and its Yes/No), so reserve both: a long
     // label must never push its buttons past the pane's bottom on a short terminal.
     const NEED_ROWS = 2
@@ -100,10 +112,19 @@ export const registerPane = (on: On): void => {
             <Text bold color="yellow">{STALE_BANNER}</Text>
           </Box>
         )}
-        {warn && <Text color="yellow" wrap="truncate-end">{warn.detail}</Text>}
-        {warn && <Text dimColor wrap="truncate-end">Ask me to install Provengo to build test suites.</Text>}
+        {warn && (
+          <Box flexDirection="column" borderStyle="round" borderColor="yellow" paddingX={1}>
+            <Text bold color="yellow" wrap="truncate-end">{warn.detail}</Text>
+            <Text bold color="yellow">Ask me to install Provengo to build test suites.</Text>
+          </Box>
+        )}
         {!connected && !isEmpty && <Text dimColor>Connecting…</Text>}
-        {isEmpty && !connected && <Text dimColor>Open a project with /pvg-vibe-web.</Text>}
+        {isEmpty && !connected && engineHere && (
+          <Box borderStyle="round" borderColor="yellow" paddingX={1}>
+            <Text bold color="yellow">This folder's Vibe-testing backend is running. Send any message and I'll reconnect — or run /pvg-vibe-web.</Text>
+          </Box>
+        )}
+        {isEmpty && !connected && !engineHere && <Text dimColor>Open a project with /pvg-vibe-web.</Text>}
         {isEmpty && connected && <Text dimColor>{idleCue({ pageUrl, termsAccepted, launchedWithRequest })}</Text>}
         {shownNeeds.length > 0 && <Text bold>Needs you</Text>}
         {shownNeeds.map(n => (
