@@ -1,6 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import { briefOnFirstState, pendingSection } from './register'
 import type { PaneNeed } from './paneState'
+import { UNBOUND_VIEW } from './paneState'
 
 const need = (over: Partial<PaneNeed> = {}): PaneNeed => ({
   id: 'n1',
@@ -81,4 +82,61 @@ test('prompt.submit passes the prompt through unchanged when hookEnv throws', as
   on('prompt.submit', (_: any, e: any) => ({ text: e.text }))
   const r = await $.prompt.submit({ text: 'hello', wait: false, origin: { kind: 'composer' }, attachments: [] } as any)
   expect((r as any).text).toBe('hello')
+})
+
+// Lets fire-and-forget work finish: a run of microtask turns.
+async function settleAll() {
+  for (let i = 0; i < 200; i++) await Promise.resolve()
+}
+
+// A project with a live engine: the belt takes the rebind path, which runs the engine's bind
+// command once per reconnect (counted via process.run). `env.sid` is the current session id.
+function seedLiveProject(on: any, env: { sid: string }) {
+  const runs: unknown[] = []
+  on('process.hookEnv', () => ({ value: { CLAUDE_CODE_SESSION_ID: env.sid, CLAUDE_PROJECT_DIR: '/proj' } }))
+  on('fs.exists', () => ({ value: true }))
+  on('fs.read', () => ({ value: JSON.stringify({ port: 4517, token: 'tok' }) }))
+  on('http.fetch', () => ({ value: { status: 200, ok: true, headers: {}, text: '{}' } }))
+  // The pane atom as the watch leaves it when it is not connected.
+  on('state.get', () => ({ value: { value: { shape: 'pane-v2', value: { view: UNBOUND_VIEW, connected: false } }, version: 1 } }))
+  on('process.run', (_: any, e: any) => {
+    runs.push(e)
+    return { value: { exitCode: 0, stdout: '', stderr: '' } }
+  })
+  on('prompt.submit', (_: any, e: any) => ({ text: e.text }))
+  return runs
+}
+
+const plain = (text: string) => ({ text, wait: false, origin: { kind: 'composer' }, attachments: [] }) as any
+
+test('concurrent reconnect callers share one in-flight reconnect (single bind)', async ($, on) => {
+  const env = { sid: 'sess-solo' }
+  const runs = seedLiveProject(on, env)
+  await $.prompt.submit(plain('solo'))
+  await settleAll()
+  const perReconnect = runs.length
+  expect(perReconnect).toBeGreaterThan(0)
+  env.sid = 'sess-latch'
+  await Promise.all([$.prompt.submit(plain('a')), $.prompt.submit(plain('b'))])
+  await settleAll()
+  // Two concurrent callers did the work of one, not two.
+  expect(runs.length).toBe(perReconnect * 2)
+})
+
+test('a lost binding re-fires the belt within the same session id', async ($, on) => {
+  const env = { sid: 'sess-same' }
+  const runs = seedLiveProject(on, env)
+  await $.prompt.submit(plain('first'))
+  await settleAll()
+  const afterFirst = runs.length
+  expect(afterFirst).toBeGreaterThan(0)
+  // A prompt straight after the reconnect (watch not yet connected) must not rebind again.
+  await $.prompt.submit(plain('immediately after'))
+  await settleAll()
+  expect(runs.length).toBe(afterFirst)
+  // No watch ever connected here (connected=false): the binding is lost; past the cooldown the belt rebinds.
+  await new Promise(r => (globalThis as unknown as { setTimeout(fn: () => void, ms: number): unknown }).setTimeout(() => r(undefined), 2100))
+  await $.prompt.submit(plain('after /clear'))
+  await settleAll()
+  expect(runs.length).toBeGreaterThan(afterFirst)
 })

@@ -73,6 +73,17 @@ let termsPoll: { stop(): void } | undefined
 let stalePoll: { stop(): void } | undefined
 // The session id last reconnected/launched; guards ensureReconnected so a session binds once.
 let reconnectedSessionId: string | undefined
+// The in-flight reconnect: concurrent callers (session.start, the prompt.submit belt) share it, so a
+// reconnect never double-starts/binds/watches. Cleared when it settles; never a permanent latch.
+let reconnectInFlight: Promise<void> | null = null
+// When the last reconnect finished; a just-attached watch is not yet connected, so a lost-binding
+// re-fire waits out a short cooldown.
+let lastReconnectAt = 0
+const RECONNECT_COOLDOWN_MS = 2000
+// Set by /pvg-vibe-stop: the person shut the backend down on purpose, so the belt must not restart it.
+let stoppedByUser = false
+// The guidance last inlined into a deferred submit; the next compose skips its section once so it is not doubled.
+let inlinedGuidance: string | undefined
 const TERMS_POLL_MS = 3000
 
 // Tolerant post to the page: any failure (no engine, rejection, non-2xx) is swallowed.
@@ -118,11 +129,35 @@ function makeSeams($: CoreEngineInterface): LaunchSeams {
 // At session start, bring this session's project back: rebind to a live engine, or — if the folder
 // holds a project but no engine is live (e.g. after a clean /pvg-vibe-stop) — autoload it by starting
 // the engine and showing the pane. No browser is opened. Idempotent per session id, fail-closed, never throws.
-async function ensureReconnected($: CoreEngineInterface, env: Record<string, string>): Promise<void> {
+function ensureReconnected($: CoreEngineInterface, env: Record<string, string>): Promise<void> {
+  if (reconnectInFlight) return reconnectInFlight
+  const p: Promise<void> = reconnectOnce($, env).finally(() => {
+    if (reconnectInFlight === p) reconnectInFlight = null
+  })
+  reconnectInFlight = p
+  return p
+}
+
+// The binding is lost when this session was reconnected but the watch is disconnected or the
+// engine's discovery file is gone (what /clear within the same session id leaves behind).
+async function bindingLost($: CoreEngineInterface, cwd: string): Promise<boolean> {
+  try {
+    if (Date.now() - lastReconnectAt < RECONNECT_COOLDOWN_MS) return false
+    const s = await read($, paneAtom)
+    if (!s.connected) return true
+    return cwd !== '' && !(await $.fs.exists(`${cwd}/.vibe/engine.json`))
+  } catch {
+    return false
+  }
+}
+
+async function reconnectOnce($: CoreEngineInterface, env: Record<string, string>): Promise<void> {
   try {
     const sessionId = env.CLAUDE_CODE_SESSION_ID
     const cwd = env.CLAUDE_PROJECT_DIR ?? ''
-    if (!needsReconnect(sessionId, reconnectedSessionId)) return
+    const lost =
+      !stoppedByUser && !!sessionId && sessionId === reconnectedSessionId ? await bindingLost($, cwd) : false
+    if (!needsReconnect(sessionId, reconnectedSessionId, lost)) return
     if (cwd === '') return
     const hasProject = await $.fs.exists(`${cwd}/vibe.json`)
     // Is an engine already live for this folder?
@@ -141,6 +176,7 @@ async function ensureReconnected($: CoreEngineInterface, env: Record<string, str
       await executeRebind(makeSeams($), { projectDir: cwd, sessionId, platform, env, found })
       await attachLiveLink($, { projectDir: cwd, sessionId, found, launchedWithRequest: false, briefOnOpen: true })
       reconnectedSessionId = sessionId
+      lastReconnectAt = Date.now()
       return
     }
     // A project is on disk but no engine is live: autoload it (start + bind), then show the pane.
@@ -148,6 +184,7 @@ async function ensureReconnected($: CoreEngineInterface, env: Record<string, str
     if (!r.found) return
     await attachLiveLink($, { projectDir: cwd, sessionId, found: r.found, launchedWithRequest: false, briefOnOpen: true })
     reconnectedSessionId = sessionId
+    lastReconnectAt = Date.now()
   } catch {
     // Fail-closed: the session continues normally.
   }
@@ -280,6 +317,25 @@ export const register: Register = on => {
     return next(e)
   })
 
+  // Session teardown (exit, /clear, resume, unload): stop the pollers and the watch child, and forget
+  // the reconnect so the next session start or prompt rebinds cleanly.
+  on('session.end', async ($, e, next) => {
+    try {
+      watchHandle?.stop()
+      watchHandle = undefined
+      termsPoll?.stop()
+      termsPoll = undefined
+      stalePoll?.stop()
+      stalePoll = undefined
+      setActiveWatch(null)
+      reconnectedSessionId = undefined
+      inlinedGuidance = undefined
+    } catch {
+      // Teardown must never block the session from ending.
+    }
+    return next(e)
+  })
+
   // Stops engines only; the watch, terms poller and MCP helper are left alone.
   on('command.run', { command: 'pvg-vibe-stop' }, async ($, e) => {
     const env = await $.process.hookEnv()
@@ -287,6 +343,7 @@ export const register: Register = on => {
     const platform =
       (globalThis as { process?: { platform?: string } }).process?.platform ??
       (/^[A-Za-z]:[\\/]/.test(cwd) ? 'win32' : 'linux')
+    stoppedByUser = true
     const { all, force } = parseStopArgs(e.args ?? '')
     const { value: bound } = await $.state.get(BOUND)
     const project = typeof bound === 'string' && bound !== '' ? bound : cwd
@@ -354,6 +411,8 @@ export const register: Register = on => {
       briefOnOpen: false,
     })
     reconnectedSessionId = env.CLAUDE_CODE_SESSION_ID
+    lastReconnectAt = Date.now()
+    stoppedByUser = false
     // A submit made inline here — while the command's own turn is still active — never starts a
     // turn: $.prompt.submit starts one only once the session is idle. Defer to a macrotask so it
     // runs after this hook returns, the same idle moment the page-message path submits from
@@ -364,6 +423,8 @@ export const register: Register = on => {
         // Read inside the callback: the guidance is stored by executeLaunch before this runs, and read late stays current.
         const { value } = await $.state.get(GUIDANCE).catch(() => ({ value: undefined }))
         const guidance = typeof value === 'string' ? value : undefined
+        // Inlined here, so the next prompt.compose must not add the same guidance again; if the host strips compose, this stays the only delivery.
+        if (request !== '' && guidance !== undefined && guidance.trim() !== '') inlinedGuidance = guidance
         submitRequest(
           (t) => $.prompt.submit({ text: t }).catch((err) => {
             void $.ui.toast(`vibe-web: couldn't start working on your request — ${String(err)}`)
@@ -397,7 +458,9 @@ export const register: Register = on => {
     const sections = [...out.sections]
     const { value } = await $.state.get(GUIDANCE)
     if (typeof value === 'string' && value.trim() !== '') {
-      sections.push({ id: SECTION_ID, text: value, scope: 'session' as const })
+      // The launch request already carried this guidance inline: skip the section once for that turn.
+      if (inlinedGuidance !== undefined && inlinedGuidance === value) inlinedGuidance = undefined
+      else sections.push({ id: SECTION_ID, text: value, scope: 'session' as const })
     }
     try {
       const state = await read($, paneAtom)

@@ -233,9 +233,15 @@ export function shouldRebind(input: {
   return input.cwd !== '' && !!input.sessionId && input.hasDiscovery && input.engineLive
 }
 
-// True when a non-empty session id has not yet been reconnected (guards the /clear belt).
-export function needsReconnect(currentSessionId: string | undefined, reconnectedSessionId: string | undefined): boolean {
-  return typeof currentSessionId === 'string' && currentSessionId !== '' && currentSessionId !== reconnectedSessionId
+// True when a non-empty session id has not yet been reconnected, or — within the same session id
+// (/clear keeps it) — when the binding is actually lost (watch disconnected / engine.json gone).
+export function needsReconnect(
+  currentSessionId: string | undefined,
+  reconnectedSessionId: string | undefined,
+  bindingLost = false,
+): boolean {
+  if (typeof currentSessionId !== 'string' || currentSessionId === '') return false
+  return currentSessionId !== reconnectedSessionId || bindingLost
 }
 
 /**

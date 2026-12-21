@@ -416,6 +416,13 @@ test('needsReconnect: only a non-empty session id not yet reconnected', () => {
   expect(needsReconnect('a', 'b')).toBe(true)
 })
 
+test('needsReconnect: a lost binding re-fires within the same session id, never without an id', () => {
+  expect(needsReconnect('a', 'a', true)).toBe(true)
+  expect(needsReconnect('a', 'a', false)).toBe(false)
+  expect(needsReconnect(undefined, 'a', true)).toBe(false)
+  expect(needsReconnect('', 'a', true)).toBe(false)
+})
+
 test('shouldBrief: a scanned or suites stage is worth briefing', () => {
   expect(shouldBrief({ stage: 'scanned', needsYou: [] })).toBe(true)
   expect(shouldBrief({ stage: 'suites', needsYou: [] })).toBe(true)
