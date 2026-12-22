@@ -82,6 +82,9 @@ export const registerPane = (on: On): void => {
     const warn = view.toolWarning && view.toolWarning.ok === false ? view.toolWarning : null
     const siteBugs = view.siteBugs ?? 0
     const yourTurnAny = view.suites.some(s => suiteAttention(s) === 'your-turn')
+    // The pre-connect empty gap: nothing to show yet and no live connection. What fills it depends on
+    // whether an engine is on disk (engineHere) and whether one was ever connected this session (everConnected).
+    const emptyGap = isEmpty && !connected
 
     const answer = (need: PaneNeed, action: AnswerAction) =>
       answerNeed(need, action, { connected, send: sendWatchCommand, toast: t => $.ui.toast(t) })
@@ -132,17 +135,17 @@ export const registerPane = (on: On): void => {
           </Box>
         )}
         {!connected && !isEmpty && <Text dimColor>Connecting…</Text>}
-        {isEmpty && !connected && engineHere && (
+        {emptyGap && engineHere && (
           <Box borderStyle="round" borderColor="warning" paddingX={1}>
             <Text bold color="warning">This folder's Vibe-testing backend is running. Send any message and I'll reconnect — or run /pvg-vibe-web.</Text>
           </Box>
         )}
-        {isEmpty && !connected && !engineHere && everConnected === true && (
+        {emptyGap && !engineHere && everConnected === true && (
           <Box borderStyle="round" borderColor="warning" paddingX={1}>
             <Text bold color="warning">Engine stopped — run /pvg-vibe-web to restart.</Text>
           </Box>
         )}
-        {isEmpty && !connected && !engineHere && everConnected !== true && <Text dimColor>Open a project with /pvg-vibe-web.</Text>}
+        {emptyGap && !engineHere && everConnected !== true && <Text dimColor>Open a project with /pvg-vibe-web.</Text>}
         {isEmpty && connected && <Text dimColor>{idleCue({ pageUrl, termsAccepted, launchedWithRequest, stage: view.stage })}</Text>}
         {needs.length > 0 && <Text bold>Needs you</Text>}
         {e.surface === 'terminal' && needs.some(n => canAnswerInline(n)) && (

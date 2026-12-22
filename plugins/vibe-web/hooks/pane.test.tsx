@@ -20,10 +20,17 @@ const PANE = {
 
 const view = (o: Partial<PaneView>): PaneView => ({ ...UNBOUND_VIEW, ...o })
 
-async function shown($: any, on: any, state: PaneState): Promise<string> {
+async function shown(
+  $: any,
+  on: any,
+  state: PaneState,
+  opts: { cwd?: string; engineFile?: boolean } = {},
+): Promise<string> {
   on('state.get', () => ({ value: { value: { shape: 'pane-v2', value: state }, version: 1 } }))
   // Default: no project folder, so the pre-connect gap resolves to the calm open-a-project line.
-  on('session.cwd', () => ({ value: '' }))
+  on('session.cwd', () => ({ value: opts.cwd ?? '' }))
+  // Only stub the engine-marker probe when a test opts into one (a non-empty cwd reaches it).
+  if (opts.engineFile !== undefined) on('fs.exists', () => ({ value: opts.engineFile }))
   const ui = await $.ui.mount(PANE)
   const nodes = await ui.findAll({ type: 'Text' })
   await ui.unmount()
@@ -272,37 +279,27 @@ test('a throwing filesystem probe fails closed to the calm line', async ($, on) 
   expect(out).not.toContain("Send any message and I'll reconnect")
 })
 
-async function shownWith($: any, on: any, state: PaneState, engineFile: boolean): Promise<string> {
-  on('state.get', () => ({ value: { value: { shape: 'pane-v2', value: state }, version: 1 } }))
-  on('session.cwd', () => ({ value: '/proj' }))
-  on('fs.exists', () => ({ value: engineFile }))
-  const ui = await $.ui.mount(PANE)
-  const nodes = await ui.findAll({ type: 'Text' })
-  await ui.unmount()
-  return nodes.map((n: { text: string }) => n.text).join('\n')
-}
-
 test('was connected, now gone with no engine marker: shows the restart hint', async ($, on) => {
-  const out = await shownWith($, on, { view: UNBOUND_VIEW, connected: false, everConnected: true }, false)
+  const out = await shown($, on, { view: UNBOUND_VIEW, connected: false, everConnected: true }, { cwd: '/proj', engineFile: false })
   expect(out).toContain('Engine stopped')
   expect(out).toContain('/pvg-vibe-web')
   expect(out).not.toContain('Open a project')
 })
 
 test('never connected (flag false) with no engine marker: still the fresh open-a-project line', async ($, on) => {
-  const out = await shownWith($, on, { view: UNBOUND_VIEW, connected: false, everConnected: false }, false)
+  const out = await shown($, on, { view: UNBOUND_VIEW, connected: false, everConnected: false }, { cwd: '/proj', engineFile: false })
   expect(out).toContain('Open a project with /pvg-vibe-web.')
   expect(out).not.toContain('Engine stopped')
 })
 
 test('never connected (flag omitted) with no engine marker: still the fresh open-a-project line', async ($, on) => {
-  const out = await shownWith($, on, { view: UNBOUND_VIEW, connected: false }, false)
+  const out = await shown($, on, { view: UNBOUND_VIEW, connected: false }, { cwd: '/proj', engineFile: false })
   expect(out).toContain('Open a project with /pvg-vibe-web.')
   expect(out).not.toContain('Engine stopped')
 })
 
 test('engine marker present wins over everConnected: reconnect line, not the restart hint', async ($, on) => {
-  const out = await shownWith($, on, { view: UNBOUND_VIEW, connected: false, everConnected: true }, true)
+  const out = await shown($, on, { view: UNBOUND_VIEW, connected: false, everConnected: true }, { cwd: '/proj', engineFile: true })
   expect(out).toContain("Send any message and I'll reconnect")
   expect(out).not.toContain('Engine stopped')
 })
