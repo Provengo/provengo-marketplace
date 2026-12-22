@@ -53,6 +53,9 @@ test('known site bugs show a red line and a clickable link in the band', async (
   await ui.unmount()
   expect(out).toContain('There are known site bugs')
   expect(link?.props.href).toBe('http://127.0.0.1:4517/site-bugs')
+  // the link is the inline "open the page" words in the sentence, not a redundant second row
+  expect(link?.text).toContain('open the page')
+  expect(link?.props.label).toBeUndefined()
 })
 
 test('no site-bugs line in the band when there are none', async ($, on) => {

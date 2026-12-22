@@ -138,9 +138,8 @@ export const registerPane = (on: On): void => {
           </Box>
         )}
         {siteBugs > 0 && (
-          <Box flexDirection="column" borderStyle="round" borderColor="error" paddingX={1}>
-            <Text bold color="error">There are known site bugs — ask me about them, or open the page.</Text>
-            {pageUrl && <Link href={`${pageUrl}/site-bugs`} label="Open the site bugs page" />}
+          <Box borderStyle="round" borderColor="error" paddingX={1}>
+            <Text bold color="error">There are known site bugs — ask me about them, or {pageUrl ? <Link href={`${pageUrl}/site-bugs`}>open the page</Link> : 'open the page'}.</Text>
           </Box>
         )}
         {!connected && !isEmpty && <Text dimColor>Connecting…</Text>}
