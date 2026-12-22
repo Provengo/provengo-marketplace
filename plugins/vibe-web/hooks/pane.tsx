@@ -58,7 +58,7 @@ export const STALE_BANNER = 'Vibe-testing was updated — fully quit and relaunc
 
 export const registerPane = (on: On): void => {
   on('ui.render', { component: 'Pane', requestId: 'vibe-web' }, async ($, e) => {
-    const { Box, Button, Text } = $.ui.resolve(e)
+    const { Box, Button, Text, Link } = $.ui.resolve(e)
     // Widen to PaneState: the validator types the atom from its initial value, which lacks the optional facts.
     const state: PaneState = await read($, paneAtom)
     const { view, connected, pageUrl, termsAccepted, launchedWithRequest, engineStale } = state
@@ -79,8 +79,9 @@ export const registerPane = (on: On): void => {
     // Header, working line and chrome take a few rows; the rest is for the lists.
     // The Provengo notice is a two-line boxed banner (two content rows + two border rows).
     const warn = view.toolWarning && view.toolWarning.ok === false ? view.toolWarning : null
+    const siteBugs = view.siteBugs ?? 0
     const yourTurnAny = view.suites.some(s => suiteAttention(s) === 'your-turn')
-    const room = Math.max(1, (e.viewport?.rows ?? 24) - 5 - (engineStale === true ? 3 : 0) - (warn ? 4 : 0) - (yourTurnAny ? 1 : 0))
+    const room = Math.max(1, (e.viewport?.rows ?? 24) - 5 - (engineStale === true ? 3 : 0) - (warn ? 4 : 0) - (siteBugs > 0 ? 4 : 0) - (yourTurnAny ? 1 : 0))
     // Each need draws two rows (a one-line label and its Yes/No), so reserve both: a long
     // label must never push its buttons past the pane's bottom on a short terminal.
     const NEED_ROWS = 2
@@ -134,6 +135,12 @@ export const registerPane = (on: On): void => {
           <Box flexDirection="column" borderStyle="round" borderColor="warning" paddingX={1}>
             <Text bold color="warning" wrap="truncate-end">{warn.detail}</Text>
             {warn.guide && <Text bold color="warning">Ask me to install Provengo to build test suites.</Text>}
+          </Box>
+        )}
+        {siteBugs > 0 && (
+          <Box flexDirection="column" borderStyle="round" borderColor="error" paddingX={1}>
+            <Text bold color="error">There are known site bugs — ask me about them, or open the page.</Text>
+            {pageUrl && <Link href={`${pageUrl}/site-bugs`} label="Open the site bugs page" />}
           </Box>
         )}
         {!connected && !isEmpty && <Text dimColor>Connecting…</Text>}

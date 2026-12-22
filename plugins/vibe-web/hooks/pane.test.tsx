@@ -261,6 +261,23 @@ test('a connected pane with a url always shows the page link, even with needs an
   expect(out).toContain('Approve the login plan')
 })
 
+test('known site bugs show a red line and a clickable link to the site-bugs page', async ($, on) => {
+  on('state.get', () => ({ value: { value: { shape: 'pane-v2', value: { view: view({ siteBugs: 3 }), connected: true, pageUrl: 'http://127.0.0.1:4517' } }, version: 1 } }))
+  on('session.cwd', () => ({ value: '' }))
+  // Terminal surface: a local http://127.0.0.1 href is a real link (remote surfaces require https/localhost).
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  const out = (await ui.findAll({ type: 'Text' })).map((n: { text: string }) => n.text).join('\n')
+  const link = await ui.find({ type: 'Link' })
+  await ui.unmount()
+  expect(out).toContain('There are known site bugs')
+  expect(link?.props.href).toBe('http://127.0.0.1:4517/site-bugs')
+})
+
+test('no site-bugs line when there are none', async ($, on) => {
+  const out = await shown($, on, { view: view({ siteBugs: 0 }), connected: true, pageUrl: 'http://127.0.0.1:4517' })
+  expect(out).not.toContain('known site bugs')
+})
+
 test('no page link when not connected', async ($, on) => {
   const out = await shown($, on, { view: view({ workingNow: 1 }), connected: false, pageUrl: 'http://127.0.0.1:4517' })
   expect(out).not.toContain('Open the page')

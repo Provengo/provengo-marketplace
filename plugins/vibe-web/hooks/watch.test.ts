@@ -12,6 +12,7 @@ const VIEW: PaneView = {
   stage: 'scanning',
   attach: { session: true, pane: true, mode: 'engine-run' },
   toolWarning: null,
+  siteBugs: 0,
 }
 
 test('parseWatchLine parses state, submit and error lines', () => {
@@ -340,6 +341,23 @@ test('watch client: a malformed toolWarning becomes null, a good one passes thro
   host.out(0, '{"t":"state","view":{"toolWarning":{"id":"provengo","ok":false,"detail":"Provengo is not installed."}}}\n')
   await settle()
   expect(((await read(d, paneAtom)).view as PaneView).toolWarning).toEqual({ id: 'provengo', ok: false, detail: 'Provengo is not installed.' })
+  h.stop()
+})
+
+test('watch client: siteBugs is coerced to a safe count', async ($, _on) => {
+  const host = fakeHost()
+  const d = mkDollar($, host, 's')
+  const h = startWatch(d, { onSubmit: () => {}, onError: () => {}, platform: 'linux' })
+  await settle()
+  host.out(0, '{"t":"state","view":{"siteBugs":3}}\n')
+  await settle()
+  expect(((await read(d, paneAtom)).view as PaneView).siteBugs).toBe(3)
+  host.out(0, '{"t":"state","view":{"siteBugs":"nope"}}\n')
+  await settle()
+  expect(((await read(d, paneAtom)).view as PaneView).siteBugs).toBe(0)
+  host.out(0, '{"t":"state","view":{"siteBugs":-2}}\n')
+  await settle()
+  expect(((await read(d, paneAtom)).view as PaneView).siteBugs).toBe(0)
   h.stop()
 })
 

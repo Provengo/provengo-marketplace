@@ -50,6 +50,8 @@ export interface PaneView {
   stage?: PaneStage
   attach: AttachView
   toolWarning?: ToolWarning | null
+  // Count of known project site bugs; optional so older stored views still load.
+  siteBugs?: number
 }
 
 export interface OutboxItem {
@@ -84,6 +86,7 @@ export const UNBOUND_VIEW: PaneView = {
   stage: 'none',
   attach: { session: false, pane: false, mode: 'engine-run' },
   toolWarning: null,
+  siteBugs: 0,
 }
 
 export const paneAtom = atom(

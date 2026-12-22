@@ -45,6 +45,23 @@ test('renders pending card needs with Yes/No', async ($, on) => {
   expect(keys).toEqual(['k1:confirm', 'k1:cancel', 'k2:confirm', 'k2:cancel'])
 })
 
+test('known site bugs show a red line and a clickable link in the band', async ($, on) => {
+  // Terminal surface: a local http://127.0.0.1 href is a real link (remote surfaces require https/localhost).
+  const ui = await mountBand($, on, { view: view({ siteBugs: 2 }), connected: true, pageUrl: 'http://127.0.0.1:4517' }, 'terminal')
+  const out = await texts(ui)
+  const link = await ui.find({ type: 'Link' })
+  await ui.unmount()
+  expect(out).toContain('There are known site bugs')
+  expect(link?.props.href).toBe('http://127.0.0.1:4517/site-bugs')
+})
+
+test('no site-bugs line in the band when there are none', async ($, on) => {
+  const ui = await mountBand($, on, { view: view({ siteBugs: 0 }), connected: true, pageUrl: 'http://127.0.0.1:4517' })
+  const out = await texts(ui)
+  await ui.unmount()
+  expect(out).not.toContain('known site bugs')
+})
+
 test('adds no row when nothing is pending', async ($, on) => {
   const ui = await mountBand($, on, { view: UNBOUND_VIEW, connected: true })
   const buttons = await ui.findAll({ type: 'Button' })

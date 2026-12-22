@@ -55,7 +55,9 @@ export const registerBand = (on: On): void => {
         engineHere = false
       }
     }
+    const siteBugs = state.view.siteBugs ?? 0
     const drawWarn = showPaneLike && !!warn
+    const drawSiteBugs = showPaneLike && siteBugs > 0
     const drawReconnect = showPaneLike && engineHere
     const drawHeader = showPaneLike && state.connected
     // A survey owns the band; otherwise draw only when we have something to say.
@@ -63,9 +65,9 @@ export const registerBand = (on: On): void => {
     // The pane is drawn: it already carries the needs (and everything else), so the band stays quiet
     // rather than repeat the same cards above the prompt.
     if (panePlaced) return next(e)
-    if (needs.length === 0 && !drawWarn && !drawReconnect) return next(e)
+    if (needs.length === 0 && !drawWarn && !drawSiteBugs && !drawReconnect) return next(e)
 
-    const { Box, Button, Text } = $.ui.resolve(e)
+    const { Box, Button, Text, Link } = $.ui.resolve(e)
     const answer = (need: PaneNeed, action: AnswerAction) =>
       answerNeed(need, action, { connected: state.connected, send: sendWatchCommand, toast: t => $.ui.toast(t) })
     // Same per-kind buttons as the pane's.
@@ -104,6 +106,12 @@ export const registerBand = (on: On): void => {
           <Box flexDirection="column" borderStyle="round" borderColor="warning" paddingX={1}>
             <Text bold color="warning" wrap="truncate-end">{warn.detail}</Text>
             {warn.guide && <Text bold color="warning">Ask me to install Provengo to build test suites.</Text>}
+          </Box>
+        )}
+        {drawSiteBugs && (
+          <Box flexDirection="column" borderStyle="round" borderColor="error" paddingX={1}>
+            <Text bold color="error">There are known site bugs — ask me about them, or open the page.</Text>
+            {state.pageUrl && <Link href={`${state.pageUrl}/site-bugs`} label="Open the site bugs page" />}
           </Box>
         )}
         {drawReconnect && (

@@ -64,6 +64,7 @@ function safeView(v: unknown): PaneView {
     stage: STAGES.includes(o.stage as PaneStage) ? (o.stage as PaneStage) : 'none',
     attach: typeof at === 'object' && at !== null ? { ...UNBOUND_VIEW.attach, ...at } : UNBOUND_VIEW.attach,
     toolWarning: safeWarning(o.toolWarning),
+    siteBugs: typeof o.siteBugs === 'number' && o.siteBugs > 0 ? o.siteBugs : 0,
   }
 }
 
