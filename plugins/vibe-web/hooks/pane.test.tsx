@@ -272,6 +272,41 @@ test('a throwing filesystem probe fails closed to the calm line', async ($, on) 
   expect(out).not.toContain("Send any message and I'll reconnect")
 })
 
+async function shownWith($: any, on: any, state: PaneState, engineFile: boolean): Promise<string> {
+  on('state.get', () => ({ value: { value: { shape: 'pane-v2', value: state }, version: 1 } }))
+  on('session.cwd', () => ({ value: '/proj' }))
+  on('fs.exists', () => ({ value: engineFile }))
+  const ui = await $.ui.mount(PANE)
+  const nodes = await ui.findAll({ type: 'Text' })
+  await ui.unmount()
+  return nodes.map((n: { text: string }) => n.text).join('\n')
+}
+
+test('was connected, now gone with no engine marker: shows the restart hint', async ($, on) => {
+  const out = await shownWith($, on, { view: UNBOUND_VIEW, connected: false, everConnected: true }, false)
+  expect(out).toContain('Engine stopped')
+  expect(out).toContain('/pvg-vibe-web')
+  expect(out).not.toContain('Open a project')
+})
+
+test('never connected (flag false) with no engine marker: still the fresh open-a-project line', async ($, on) => {
+  const out = await shownWith($, on, { view: UNBOUND_VIEW, connected: false, everConnected: false }, false)
+  expect(out).toContain('Open a project with /pvg-vibe-web.')
+  expect(out).not.toContain('Engine stopped')
+})
+
+test('never connected (flag omitted) with no engine marker: still the fresh open-a-project line', async ($, on) => {
+  const out = await shownWith($, on, { view: UNBOUND_VIEW, connected: false }, false)
+  expect(out).toContain('Open a project with /pvg-vibe-web.')
+  expect(out).not.toContain('Engine stopped')
+})
+
+test('engine marker present wins over everConnected: reconnect line, not the restart hint', async ($, on) => {
+  const out = await shownWith($, on, { view: UNBOUND_VIEW, connected: false, everConnected: true }, true)
+  expect(out).toContain("Send any message and I'll reconnect")
+  expect(out).not.toContain('Engine stopped')
+})
+
 test('a connected pane with a url always shows the page link, even with needs and suites', async ($, on) => {
   const suite = { id: 's1', title: 'Checkout flow', status: 'running' } as const
   const out = await shown($, on, { view: view({ needsYou: [NEED], suites: [suite] }), connected: true, termsAccepted: true, pageUrl: 'http://127.0.0.1:4517' })

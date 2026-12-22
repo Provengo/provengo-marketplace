@@ -122,7 +122,7 @@ export function startWatch($: WatchDollar, opts: WatchOpts): WatchHandle {
     try {
       if (msg.t === 'state') {
         const view = safeView(msg.view)
-        void update($, paneAtom, s => ({ ...s, view, connected: true })).catch(() => undefined)
+        void update($, paneAtom, s => ({ ...s, view, connected: true, everConnected: true })).catch(() => undefined)
         opts.onState?.(view)
       } else if (msg.t === 'submit') opts.onSubmit(msg.item)
       else opts.onError(msg.message)

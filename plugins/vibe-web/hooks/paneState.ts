@@ -76,6 +76,8 @@ export interface PaneState {
   launchedWithRequest?: boolean
   // The attached MCP is older than the running engine: only a full Claude Code restart fixes it.
   engineStale?: boolean
+  // Sticky: true once any engine connected this session; resets on a full Claude restart.
+  everConnected?: boolean
 }
 
 // What the pane shows before a project is bound.

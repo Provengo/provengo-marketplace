@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import { read } from 'claude-code'
 import { paneAtom, UNBOUND_VIEW } from './paneState'
-import type { PaneView } from './paneState'
+import type { PaneState, PaneView } from './paneState'
 import { parseWatchLine, startWatch } from './watch'
 
 const VIEW: PaneView = {
@@ -151,7 +151,7 @@ test('watch client: state updates the atom; malformed lines are skipped; submit 
 
   host.out(0, JSON.stringify({ t: 'state', view: VIEW }) + '\n')
   await settle()
-  expect(await read(d, paneAtom)).toEqual({ view: VIEW, connected: true })
+  expect(await read(d, paneAtom)).toEqual({ view: VIEW, connected: true, everConnected: true })
 
   const item = { kind: 'ask', text: 'why?', id: 'q1', at: 'now' }
   host.out(0, JSON.stringify({ t: 'submit', item }) + '\n' + '{"t":"error","message":"busy"}\n')
@@ -179,7 +179,7 @@ test('watch client: onState fires with each state view and a throw does not stop
   host.out(0, JSON.stringify({ t: 'state', view: VIEW }) + '\n')
   await settle()
   expect(seen).toEqual([VIEW])
-  expect(await read(d, paneAtom)).toEqual({ view: VIEW, connected: true })
+  expect(await read(d, paneAtom)).toEqual({ view: VIEW, connected: true, everConnected: true })
 
   const item = { kind: 'ask', text: 'still here?', id: 'q2', at: 'now' }
   host.out(0, JSON.stringify({ t: 'submit', item }) + '\n')
@@ -199,7 +199,7 @@ test('watch client: a line split across chunks is reassembled', async ($, _on) =
   expect((await read(d, paneAtom)).connected).toBe(false)
   host.out(0, line.slice(20) + '\n')
   await settle()
-  expect(await read(d, paneAtom)).toEqual({ view: VIEW, connected: true })
+  expect(await read(d, paneAtom)).toEqual({ view: VIEW, connected: true, everConnected: true })
   h.stop()
 })
 
@@ -231,6 +231,8 @@ test('watch client: exit marks disconnected and restarts after a delay', async (
   host.exit(0)
   await settle()
   expect((await read(d, paneAtom)).connected).toBe(false)
+  // Sticky: the pane uses this to say "Engine stopped" rather than the fresh open-a-project line.
+  expect(((await read(d, paneAtom)) as PaneState).everConnected).toBe(true)
   expect(host.opens.length).toBe(1)
   expect(t.pending.filter(x => x.live).length).toBe(1)
   t.fire()
@@ -399,7 +401,7 @@ test('watch client: a child that never ends a line cannot grow the buffer withou
   await settle()
   host.out(0, '\n' + JSON.stringify({ t: 'state', view: VIEW }) + '\n')
   await settle()
-  expect(await read(d, paneAtom)).toEqual({ view: VIEW, connected: true })
+  expect(await read(d, paneAtom)).toEqual({ view: VIEW, connected: true, everConnected: true })
   h.stop()
 })
 test('watch client: stop ends the child and cancels a pending restart', async ($, _on) => {

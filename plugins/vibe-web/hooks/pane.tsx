@@ -61,7 +61,7 @@ export const registerPane = (on: On): void => {
     const { Box, Button, Text, Link } = $.ui.resolve(e)
     // Widen to PaneState: the validator types the atom from its initial value, which lacks the optional facts.
     const state: PaneState = await read($, paneAtom)
-    const { view, connected, pageUrl, termsAccepted, launchedWithRequest, engineStale } = state
+    const { view, connected, pageUrl, termsAccepted, launchedWithRequest, engineStale, everConnected } = state
     const needs: PaneNeed[] = view.needsYou
     const isEmpty = view.suites.length === 0 && needs.length === 0 && view.workingNow === 0
     // In the pre-connect gap (notably right after /clear, before the first message rebinds),
@@ -137,7 +137,12 @@ export const registerPane = (on: On): void => {
             <Text bold color="warning">This folder's Vibe-testing backend is running. Send any message and I'll reconnect — or run /pvg-vibe-web.</Text>
           </Box>
         )}
-        {isEmpty && !connected && !engineHere && <Text dimColor>Open a project with /pvg-vibe-web.</Text>}
+        {isEmpty && !connected && !engineHere && everConnected === true && (
+          <Box borderStyle="round" borderColor="warning" paddingX={1}>
+            <Text bold color="warning">Engine stopped — run /pvg-vibe-web to restart.</Text>
+          </Box>
+        )}
+        {isEmpty && !connected && !engineHere && everConnected !== true && <Text dimColor>Open a project with /pvg-vibe-web.</Text>}
         {isEmpty && connected && <Text dimColor>{idleCue({ pageUrl, termsAccepted, launchedWithRequest, stage: view.stage })}</Text>}
         {needs.length > 0 && <Text bold>Needs you</Text>}
         {e.surface === 'terminal' && needs.some(n => canAnswerInline(n)) && (
