@@ -88,8 +88,10 @@ export const registerPane = (on: On): void => {
     // heading; reserve its row (only when there are needs on a terminal) so a card is never pushed off.
     const hintRow = needs.length > 0 && e.surface === 'terminal' ? 1 : 0
     const heading = (needs.length > 0 ? 1 : 0) + hintRow
+    // The suite list carries its own "Test suites:" heading, so reserve a row for it whenever any suite exists.
+    const suitesHeading = view.suites.length > 0 ? 1 : 0
     const shownNeeds = needs.slice(0, Math.max(0, Math.floor((room - heading) / NEED_ROWS)))
-    const shownSuites = view.suites.slice(0, Math.max(0, room - heading - shownNeeds.length * NEED_ROWS))
+    const shownSuites = view.suites.slice(0, Math.max(0, room - heading - suitesHeading - shownNeeds.length * NEED_ROWS))
 
     const answer = (need: PaneNeed, action: AnswerAction) =>
       answerNeed(need, action, { connected, send: sendWatchCommand, toast: t => $.ui.toast(t) })
@@ -122,7 +124,7 @@ export const registerPane = (on: On): void => {
     return (
       <Box flexDirection="column">
         <Text bold>{HEADERS[view.attach.mode] ?? 'Vibe-testing'}</Text>
-        {connected && pageUrl && <Text dimColor>{`Open the page: ${pageUrl}`}</Text>}
+        {connected && pageUrl && <Text bold color="claude">{`Open the page: ${pageUrl}`}</Text>}
         {engineStale === true && (
           <Box borderStyle="round" borderColor="warning" paddingX={1}>
             <Text bold color="warning">{STALE_BANNER}</Text>
@@ -154,6 +156,7 @@ export const registerPane = (on: On): void => {
         ))}
         {/* No Stop button: workingNow is a bare count with no task id, so Stop stays in the page. */}
         {view.workingNow > 0 && <Text>{view.stage === 'scanning' ? 'Scanning the site now' : `${view.workingNow} running`}</Text>}
+        {shownSuites.length > 0 && <Text bold>Test suites:</Text>}
         {shownSuites.map(s => (
           <Text key={s.id}>{suiteLine(s)}</Text>
         ))}

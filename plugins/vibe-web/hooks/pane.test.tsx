@@ -135,6 +135,17 @@ test('a suite shows its title and run summary', async ($, on) => {
   expect(out).toContain('3 of 5 checks passed')
 })
 
+test('the suite list is headed by "Test suites:"', async ($, on) => {
+  const suite = { id: 's1', title: 'Checkout flow', status: 'running' } as const
+  const out = await shown($, on, { view: view({ suites: [suite] }), connected: true })
+  expect(out).toContain('Test suites:')
+})
+
+test('no "Test suites:" header when there are no suites', async ($, on) => {
+  const out = await shown($, on, { view: view({ workingNow: 1 }), connected: true })
+  expect(out).not.toContain('Test suites:')
+})
+
 
 
 const NEED = { id: 'n1', kind: 'approval', suiteId: 's1', title: 'T', label: 'Approve the login plan' } as const

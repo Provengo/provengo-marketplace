@@ -99,7 +99,7 @@ export const registerBand = (on: On): void => {
     return (
       <Box flexDirection="column">
         {drawHeader && <Text bold>{header}</Text>}
-        {drawHeader && state.pageUrl && <Text dimColor wrap="truncate-end">{`Open the page: ${state.pageUrl}`}</Text>}
+        {drawHeader && state.pageUrl && <Text bold color="claude" wrap="truncate-end">{`Open the page: ${state.pageUrl}`}</Text>}
         {showPaneLike && warn && (
           <Box flexDirection="column" borderStyle="round" borderColor="warning" paddingX={1}>
             <Text bold color="warning" wrap="truncate-end">{warn.detail}</Text>
