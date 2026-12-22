@@ -120,7 +120,7 @@ export const registerBand = (on: On): void => {
         )}
         {needs.slice(0, K).map(n => (
           <Box key={n.id} flexDirection="column">
-            <Text wrap="truncate-end">{n.label}</Text>
+            <Text wrap="wrap">{n.label}</Text>
             {buttons(n)}
           </Box>
         ))}

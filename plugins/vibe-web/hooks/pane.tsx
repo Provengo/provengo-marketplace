@@ -76,23 +76,12 @@ export const registerPane = (on: On): void => {
         engineHere = false
       }
     }
-    // Header, working line and chrome take a few rows; the rest is for the lists.
-    // The Provengo notice is a two-line boxed banner (two content rows + two border rows).
+    // The pane scrolls: it draws every need and suite in full, labels fold instead of truncating, and
+    // the surface windows anything taller than the pane with its own wheel/key scroll. Nothing is
+    // dropped for height, so there is no row budget here.
     const warn = view.toolWarning && view.toolWarning.ok === false ? view.toolWarning : null
     const siteBugs = view.siteBugs ?? 0
     const yourTurnAny = view.suites.some(s => suiteAttention(s) === 'your-turn')
-    const room = Math.max(1, (e.viewport?.rows ?? 24) - 5 - (engineStale === true ? 3 : 0) - (warn ? 4 : 0) - (siteBugs > 0 ? 4 : 0) - (yourTurnAny ? 1 : 0))
-    // Each need draws two rows (a one-line label and its Yes/No), so reserve both: a long
-    // label must never push its buttons past the pane's bottom on a short terminal.
-    const NEED_ROWS = 2
-    // In a terminal the buttons are reached with a focus chord, so a one-line hint sits under the
-    // heading; reserve its row (only when there are needs on a terminal) so a card is never pushed off.
-    const hintRow = needs.length > 0 && e.surface === 'terminal' ? 1 : 0
-    const heading = (needs.length > 0 ? 1 : 0) + hintRow
-    // The suite list carries its own "Test suites:" heading, so reserve a row for it whenever any suite exists.
-    const suitesHeading = view.suites.length > 0 ? 1 : 0
-    const shownNeeds = needs.slice(0, Math.max(0, Math.floor((room - heading) / NEED_ROWS)))
-    const shownSuites = view.suites.slice(0, Math.max(0, room - heading - suitesHeading - shownNeeds.length * NEED_ROWS))
 
     const answer = (need: PaneNeed, action: AnswerAction) =>
       answerNeed(need, action, { connected, send: sendWatchCommand, toast: t => $.ui.toast(t) })
@@ -150,20 +139,20 @@ export const registerPane = (on: On): void => {
         )}
         {isEmpty && !connected && !engineHere && <Text dimColor>Open a project with /pvg-vibe-web.</Text>}
         {isEmpty && connected && <Text dimColor>{idleCue({ pageUrl, termsAccepted, launchedWithRequest, stage: view.stage })}</Text>}
-        {shownNeeds.length > 0 && <Text bold>Needs you</Text>}
-        {e.surface === 'terminal' && shownNeeds.some(n => canAnswerInline(n)) && (
+        {needs.length > 0 && <Text bold>Needs you</Text>}
+        {e.surface === 'terminal' && needs.some(n => canAnswerInline(n)) && (
           <Text dimColor>Ctrl-X then Tab to focus a button, Enter to choose.</Text>
         )}
-        {shownNeeds.map(n => (
+        {needs.map(n => (
           <Box key={n.id} flexDirection="column">
-            <Text wrap="truncate-end">{n.label}</Text>
+            <Text wrap="wrap">{n.label}</Text>
             {buttons(n)}
           </Box>
         ))}
         {/* No Stop button: workingNow is a bare count with no task id, so Stop stays in the page. */}
         {view.workingNow > 0 && <Text>{view.stage === 'scanning' ? 'Scanning the site now' : `${view.workingNow} running`}</Text>}
-        {shownSuites.length > 0 && <Text bold>Test suites:</Text>}
-        {shownSuites.map(s => {
+        {view.suites.length > 0 && <Text bold>Test suites:</Text>}
+        {view.suites.map(s => {
           const a = suiteAttention(s)
           return (
             <Text key={s.id}>

@@ -146,6 +146,24 @@ test('no "Test suites:" header when there are no suites', async ($, on) => {
   expect(out).not.toContain('Test suites:')
 })
 
+test('the pane draws every suite, not a height-capped subset (it scrolls instead of cutting)', async ($, on) => {
+  // 40 suites far exceed any old row budget; all must still render because the pane scrolls.
+  const suites = Array.from({ length: 40 }, (_, i) => ({ id: `s${i}`, title: `Suite number ${i}`, status: 'done' as const }))
+  const out = await shown($, on, { view: view({ suites }), connected: true })
+  expect(out).toContain('Suite number 0')
+  expect(out).toContain('Suite number 39')
+})
+
+test('a card label folds (wrap) so a long confirm line is fully readable before confirming', async ($, on) => {
+  const need = { id: 'c1', kind: 'card', chatId: 'chat-c1', cardId: 'c1', suiteId: 's1', title: 'Confirm', label: 'I will set all five coverage goals for Create an issue, with one test per goal' } as const
+  on('state.get', () => ({ value: { value: { shape: 'pane-v2', value: { view: view({ needsYou: [need] }), connected: true } }, version: 1 } }))
+  on('session.cwd', () => ({ value: '' }))
+  const ui = await $.ui.mount(PANE)
+  const label = await ui.find({ type: 'Text', text: /five coverage goals/ })
+  await ui.unmount()
+  expect(label?.props.wrap).toBe('wrap')
+})
+
 
 
 const NEED = { id: 'n1', kind: 'approval', suiteId: 's1', title: 'T', label: 'Approve the login plan' } as const
