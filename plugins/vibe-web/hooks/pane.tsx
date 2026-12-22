@@ -26,6 +26,8 @@ export function suiteAttention(s: PaneSuite): 'working' | 'your-turn' | 'idle' {
   return 'idle'
 }
 
+// The row body, without the attention marker: the marker leads the row as its own
+// (coloured) Text node, so it stays out of this string.
 export function suiteLine(s: PaneSuite): string {
   const parts: string[] = [s.title, s.activity ?? s.stage ?? s.status]
   const run = s.latestRun
@@ -34,8 +36,6 @@ export function suiteLine(s: PaneSuite): string {
     parts.push(run.total != null ? `${run.finished}/${run.total}` : `${run.finished} done`)
   }
   if (s.percent !== undefined && Number.isFinite(s.percent)) parts.push(`${Math.round(s.percent)}%`)
-  const a = suiteAttention(s)
-  if (a !== 'idle') parts.push(a === 'your-turn' ? 'your turn' : 'working')
   return parts.filter(p => p !== '').join(' - ')
 }
 
@@ -157,9 +157,16 @@ export const registerPane = (on: On): void => {
         {/* No Stop button: workingNow is a bare count with no task id, so Stop stays in the page. */}
         {view.workingNow > 0 && <Text>{view.stage === 'scanning' ? 'Scanning the site now' : `${view.workingNow} running`}</Text>}
         {shownSuites.length > 0 && <Text bold>Test suites:</Text>}
-        {shownSuites.map(s => (
-          <Text key={s.id}>{suiteLine(s)}</Text>
-        ))}
+        {shownSuites.map(s => {
+          const a = suiteAttention(s)
+          return (
+            <Text key={s.id}>
+              {a === 'your-turn' && <Text bold color="warning">your turn - </Text>}
+              {a === 'working' && <Text>working - </Text>}
+              {suiteLine(s)}
+            </Text>
+          )
+        })}
         {yourTurnAny && <Text dimColor>Your turn on some suites — open the page, or ask me here.</Text>}
       </Box>
     )

@@ -329,9 +329,10 @@ test('suiteAttention: idle', () => {
   for (const status of ['ready', 'done']) expect(suiteAttention({ id: 's', title: 'T', status })).toBe('idle')
 })
 
-test('a your-turn suite shows the marker and the reminder', async ($, on) => {
+test('a your-turn suite leads the row with the marker and shows the reminder', async ($, on) => {
   const out = await shown($, on, { view: view({ suites: [{ id: 's1', title: 'T', status: 'waiting-user' } as any] }), connected: true })
-  expect(out).toContain('your turn')
+  // The marker is its own node and leads the row (a trailing separator), not appended after the body.
+  expect(out).toContain('your turn - ')
   expect(out).toContain('open the page, or ask me here')
 })
 
@@ -341,9 +342,9 @@ test('an idle suite shows neither marker nor reminder', async ($, on) => {
   expect(out).not.toContain('open the page, or ask me here')
 })
 
-test('a working suite shows the working marker, not your turn', async ($, on) => {
+test('a working suite leads the row with the working marker, not your turn', async ($, on) => {
   const out = await shown($, on, { view: view({ suites: [{ id: 's1', title: 'T', status: 'running' } as any] }), connected: true })
-  expect(out).toContain('working')
+  expect(out).toContain('working - ')
   expect(out).not.toContain('your turn')
   expect(out).not.toContain('open the page, or ask me here')
 })
