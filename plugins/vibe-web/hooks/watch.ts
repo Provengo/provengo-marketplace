@@ -65,6 +65,7 @@ function safeView(v: unknown): PaneView {
     attach: typeof at === 'object' && at !== null ? { ...UNBOUND_VIEW.attach, ...at } : UNBOUND_VIEW.attach,
     toolWarning: safeWarning(o.toolWarning),
     siteBugs: typeof o.siteBugs === 'number' && o.siteBugs > 0 ? o.siteBugs : 0,
+    autopilot: o.autopilot === true,
   }
 }
 

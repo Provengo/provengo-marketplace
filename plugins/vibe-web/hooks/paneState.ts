@@ -52,6 +52,8 @@ export interface PaneView {
   toolWarning?: ToolWarning | null
   // Count of known project site bugs; optional so older stored views still load.
   siteBugs?: number
+  // True when the user's autopilot mode is on; optional so older stored views still load.
+  autopilot?: boolean
 }
 
 export interface OutboxItem {
@@ -89,6 +91,7 @@ export const UNBOUND_VIEW: PaneView = {
   attach: { session: false, pane: false, mode: 'engine-run' },
   toolWarning: null,
   siteBugs: 0,
+  autopilot: false,
 }
 
 export const paneAtom = atom(

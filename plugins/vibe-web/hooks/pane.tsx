@@ -117,6 +117,7 @@ export const registerPane = (on: On): void => {
     return (
       <Box flexDirection="column">
         <Text bold>{HEADERS[view.attach.mode] ?? 'Vibe-testing'}</Text>
+        {view.autopilot === true && <Text dimColor>Autopilot on</Text>}
         {connected && pageUrl && <Text bold color="claude">{`Open the page: ${pageUrl}`}</Text>}
         {engineStale === true && (
           <Box borderStyle="round" borderColor="warning" paddingX={1}>

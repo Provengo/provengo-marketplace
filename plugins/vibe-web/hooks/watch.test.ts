@@ -13,6 +13,7 @@ const VIEW: PaneView = {
   attach: { session: true, pane: true, mode: 'engine-run' },
   toolWarning: null,
   siteBugs: 0,
+  autopilot: false,
 }
 
 test('parseWatchLine parses state, submit and error lines', () => {
@@ -343,6 +344,20 @@ test('watch client: a malformed toolWarning becomes null, a good one passes thro
   host.out(0, '{"t":"state","view":{"toolWarning":{"id":"provengo","ok":false,"detail":"Provengo is not installed."}}}\n')
   await settle()
   expect(((await read(d, paneAtom)).view as PaneView).toolWarning).toEqual({ id: 'provengo', ok: false, detail: 'Provengo is not installed.' })
+  h.stop()
+})
+
+test('watch client: autopilot passes through only when exactly true', async ($, _on) => {
+  const host = fakeHost()
+  const d = mkDollar($, host, 's')
+  const h = startWatch(d, { onSubmit: () => {}, onError: () => {}, platform: 'linux' })
+  await settle()
+  host.out(0, '{"t":"state","view":{"autopilot":true}}\n')
+  await settle()
+  expect(((await read(d, paneAtom)).view as PaneView).autopilot).toBe(true)
+  host.out(0, '{"t":"state","view":{"autopilot":"yes"}}\n')
+  await settle()
+  expect(((await read(d, paneAtom)).view as PaneView).autopilot).toBe(false)
   h.stop()
 })
 

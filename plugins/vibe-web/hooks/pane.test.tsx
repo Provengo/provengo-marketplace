@@ -326,6 +326,17 @@ test('known site bugs show a red line and a clickable link to the site-bugs page
   expect(link?.props.label).toBeUndefined()
 })
 
+test('autopilot mode shows a quiet "Autopilot on" line', async ($, on) => {
+  const out = await shown($, on, { view: view({ autopilot: true }), connected: true, pageUrl: 'http://127.0.0.1:4517' })
+  expect(out).toContain('Autopilot on')
+})
+
+test('no "Autopilot on" line when hands-on, or when the engine does not send the flag', async ($, on) => {
+  const off = await shown($, on, { view: view({ autopilot: false }), connected: true, pageUrl: 'http://127.0.0.1:4517' })
+  expect(off).not.toContain('Autopilot')
+  expect(UNBOUND_VIEW.autopilot).toBe(false)
+})
+
 test('no site-bugs line when there are none', async ($, on) => {
   const out = await shown($, on, { view: view({ siteBugs: 0 }), connected: true, pageUrl: 'http://127.0.0.1:4517' })
   expect(out).not.toContain('known site bugs')
