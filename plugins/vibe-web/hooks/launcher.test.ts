@@ -140,9 +140,17 @@ test('on win32 the engine start and bind run through cmd /c', async () => {
   const x = seams()
   await executeLaunch(x.s, args)
   expect(x.argvs[0]).toEqual([
-    'cmd', '/c', 'vibe-engine', 'start', '--detach', '--no-open', '--project', '/p',
+    'cmd', '/c', 'vibe-engine', 'start', '--detach', '--no-open', '--idle', '1500000', '--project', '/p',
   ])
   expect(x.argvs[1]).toEqual(['cmd', '/c', 'vibe-engine', 'bind', '--session', 's1', '--project', '/p'])
+})
+
+test('the engine start passes --idle 1500000 so an abandoned plugin engine reaps', async () => {
+  const x = seams()
+  await executeLaunch(x.s, { ...args, platform: 'linux' })
+  const start = x.argvs[0] as string[]
+  for (const t of ['start', '--detach', '--no-open', '--project', '/p']) expect(start).toContain(t)
+  expect(start[start.indexOf('--idle') + 1]).toBe('1500000')
 })
 
 test('off win32 the engine argv is not wrapped', async () => {

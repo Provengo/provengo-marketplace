@@ -96,6 +96,10 @@ const fail = (what: string, r: { stderr: string }) =>
 
 const GUIDANCE_NOTE = ' The working instructions could not be loaded this time, so you may need to explain the task more fully.'
 
+// Idle grace before an abandoned engine closes itself. Matches the engine's daemon.ts
+// `IDLE_GRACE_MS = 25 * 60_000`.
+const IDLE_GRACE_MS = 1_500_000
+
 /**
  * Starts a (possibly stopped) project's engine and binds this session to it, loading the project
  * already on disk. Shared by /pvg-vibe-web (executeLaunch) and session-start autoload. Order:
@@ -117,7 +121,9 @@ export async function startAndBind(
   let started: { exitCode: number; stdout: string; stderr: string }
   try {
     started = await seams.run(
-      hostArgv(platform, ['vibe-engine', 'start', '--detach', '--no-open', '--project', projectDir]),
+      hostArgv(platform, [
+        'vibe-engine', 'start', '--detach', '--no-open', '--idle', String(IDLE_GRACE_MS), '--project', projectDir,
+      ]),
       env,
     )
   } catch {
