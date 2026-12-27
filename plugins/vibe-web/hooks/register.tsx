@@ -79,8 +79,10 @@ let stoppedByUser = false
 // The guidance last delivered as the launch turn's hidden command context; the next compose skips its section once so it is not doubled.
 let inlinedGuidance: string | undefined
 const TERMS_POLL_MS = 3000
-// During a fleet restart the autoload waits this long at most (inside the reconnect timeout), polling this often.
-const RESTART_WAIT_MAX_MS = 25_000
+// During a fleet restart the autoload waits this long at most, polling this often. Kept short because
+// prompt.submit and session.start await it; a longer restart is picked up by a later prompt, which still
+// sees the unexpired marker and waits again instead of launching a competitor engine.
+const RESTART_WAIT_MAX_MS = 5_000
 const RESTART_POLL_MS = 250
 const sleepMs = (ms: number) =>
   new Promise<void>(r => (globalThis as unknown as { setTimeout(fn: () => void, ms: number): unknown }).setTimeout(() => r(), ms))

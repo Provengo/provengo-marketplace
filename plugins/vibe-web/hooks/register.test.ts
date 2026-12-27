@@ -391,3 +391,19 @@ test('no restarting marker autoloads as before', async ($, on) => {
   await settleAll()
   expect(startedAnEngine(runs)).toBe(true)
 })
+
+test('a long restart does not stall the prompt: it returns within a few seconds and still starts no competitor engine', { timeoutMs: 30_000 }, async ($, on) => {
+  const runs = seedRestartGap(on, { sid: 'sess-wait-5', until: Date.now() + 90_000, liveAfterMs: null })
+  const t0 = Date.now()
+  await $.prompt.submit(plain('hello'))
+  const took = Date.now() - t0
+  await settleAll()
+  expect(took).toBeLessThan(8000)
+  expect(startedAnEngine(runs)).toBe(false)
+  expect(boundASession(runs)).toBe(false)
+  // A later prompt (after the cooldown) still sees the unexpired marker: waits again, never launches.
+  await sleep(2100)
+  await $.prompt.submit(plain('again'))
+  await settleAll()
+  expect(startedAnEngine(runs)).toBe(false)
+})
