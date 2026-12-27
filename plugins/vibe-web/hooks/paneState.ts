@@ -86,7 +86,7 @@ export interface PaneState {
   // Sticky: true once any engine connected this session; resets on a full Claude restart.
   everConnected?: boolean
   // Where the "Restart to update" confirmation stands; absent until the person presses it.
-  updateRestart?: { phase: 'restarting' } | { phase: 'agents-active'; count: number }
+  updateRestart?: { phase: 'restarting'; since?: number } | { phase: 'agents-active'; count: number }
 }
 
 // What the pane shows before a project is bound.

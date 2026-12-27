@@ -50,6 +50,8 @@ const MAX_DELAY_MS = 30000
 const SUSTAINED_MS = 30000
 const MAX_RESTARTS = 6
 const MAX_BUF = 1_000_000
+// How long the "Updating and restarting" note may stand (the engine's restart-marker window).
+const RESTART_NOTE_MS = 90_000
 
 const STAGES: readonly PaneStage[] = ['none', 'before-scan', 'scanning', 'scanned', 'suites']
 
@@ -57,6 +59,7 @@ const STAGES: readonly PaneStage[] = ['none', 'before-scan', 'scanning', 'scanne
 function safeView(v: unknown): PaneView {
   const o = (typeof v === 'object' && v !== null ? v : {}) as Partial<PaneView>
   const at = o.attach
+  const upd = safeUpdate(o.update)
   return {
     suites: Array.isArray(o.suites) ? o.suites : [],
     needsYou: Array.isArray(o.needsYou) ? o.needsYou : [],
@@ -66,7 +69,7 @@ function safeView(v: unknown): PaneView {
     toolWarning: safeWarning(o.toolWarning),
     siteBugs: typeof o.siteBugs === 'number' && o.siteBugs > 0 ? o.siteBugs : 0,
     autopilot: o.autopilot === true,
-    ...(safeUpdate(o.update) ? { update: safeUpdate(o.update) } : {}),
+    ...(upd ? { update: upd } : {}),
   }
 }
 
@@ -134,7 +137,10 @@ export function startWatch($: WatchDollar, opts: WatchOpts): WatchHandle {
         // confirmation is over: forget it so the next update starts from the plain note.
         void update($, paneAtom, (s: PaneState) => {
           const { updateRestart, ...rest } = s
-          return { ...rest, view, connected: true, everConnected: true, ...(view.update && updateRestart ? { updateRestart } : {}) }
+          // The restarting note is bounded by the restart-marker window: an engine still reporting an update after it
+          // came back on the old version (soft-failed install) reverts to the plain note so the person can retry.
+          const expired = updateRestart?.phase === 'restarting' && updateRestart.since !== undefined && now() - updateRestart.since >= RESTART_NOTE_MS
+          return { ...rest, view, connected: true, everConnected: true, ...(view.update && updateRestart && !expired ? { updateRestart } : {}) }
         }).catch(() => undefined)
         opts.onState?.(view)
       } else if (msg.t === 'submit') opts.onSubmit(msg.item)

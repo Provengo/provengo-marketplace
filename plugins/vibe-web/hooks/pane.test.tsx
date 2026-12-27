@@ -509,7 +509,7 @@ test('confirming posts {op:restart,all:true} with the engine token, then shows t
   expect(seeded.posts[0]!.url).toBe('http://127.0.0.1:4517/api/engine/control')
   expect(seeded.posts[0]!.headers?.Authorization).toBe('Bearer tok')
   expect(seeded.posts[0]!.body).toEqual({ op: 'restart', all: true })
-  expect(seeded.current().updateRestart).toEqual({ phase: 'restarting' })
+  expect(seeded.current().updateRestart).toMatchObject({ phase: 'restarting' })
   await ui.unmount()
   const again = await redrawn($)
   await again.ui.unmount()
@@ -533,7 +533,7 @@ test('an agents-active reply raises the alert and a force confirmation that post
   expect(keys).toEqual(['update:force', 'update:cancel'])
   await again.ui.press({ key: 'update:force' })
   expect(seeded.posts[1]!.body).toEqual({ op: 'restart', all: true, force: true })
-  expect(seeded.current().updateRestart).toEqual({ phase: 'restarting' })
+  expect(seeded.current().updateRestart).toMatchObject({ phase: 'restarting' })
   await again.ui.unmount()
 })
 

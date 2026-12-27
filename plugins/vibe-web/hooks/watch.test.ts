@@ -389,6 +389,28 @@ test('watch client: a still-pending update keeps the restart confirmation; a gon
   expect(((await read(d, paneAtom)) as PaneState).updateRestart).toBeUndefined()
   h.stop()
 })
+test('watch client: a restarting note older than the restart window reverts to the plain note while an update is still reported', async ($, _on) => {
+  const host = fakeHost()
+  const d = mkDollar($, host, 's')
+  let clock = 1_000_000
+  const h = startWatch(d, { onSubmit: () => {}, onError: () => {}, platform: 'linux', now: () => clock })
+  await settle()
+  await update(d, paneAtom, (s: PaneState) => ({ ...s, updateRestart: { phase: 'restarting' as const, since: clock } }))
+  clock += 89_000
+  host.out(0, '{"t":"state","view":{"update":{"version":"0.5.0"}}}\n')
+  await settle()
+  expect(((await read(d, paneAtom)) as PaneState).updateRestart).toMatchObject({ phase: 'restarting' })
+  clock += 2_000
+  host.out(0, '{"t":"state","view":{"update":{"version":"0.5.0"}}}\n')
+  await settle()
+  expect(((await read(d, paneAtom)) as PaneState).updateRestart).toBeUndefined()
+  // A fresh press starts a new window; success (update gone) still clears it.
+  await update(d, paneAtom, (s: PaneState) => ({ ...s, updateRestart: { phase: 'restarting' as const, since: clock } }))
+  host.out(0, '{"t":"state","view":{}}\n')
+  await settle()
+  expect(((await read(d, paneAtom)) as PaneState).updateRestart).toBeUndefined()
+  h.stop()
+})
 test('watch client: siteBugs is coerced to a safe count', async ($, _on) => {
   const host = fakeHost()
   const d = mkDollar($, host, 's')

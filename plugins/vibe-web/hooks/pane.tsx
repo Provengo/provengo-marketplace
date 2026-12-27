@@ -108,7 +108,7 @@ export const registerPane = (on: On): void => {
           await $.ui.toast(CANT_REACH)
           return
         }
-        if (r.ok) await update($, paneAtom, (s: PaneState) => ({ ...s, updateRestart: { phase: 'restarting' as const } }))
+        if (r.ok) await update($, paneAtom, (s: PaneState) => ({ ...s, updateRestart: { phase: 'restarting' as const, since: Date.now() } }))
         else if (r.reason === 'agents-active') {
           await update($, paneAtom, (s: PaneState) => ({ ...s, updateRestart: { phase: 'agents-active' as const, count: r.count ?? 0 } }))
         } else await $.ui.toast(CANT_REACH)
