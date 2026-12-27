@@ -85,7 +85,7 @@ test('yields to a survey even with pending needs', async ($, on) => {
 
 test('pressing Yes on a card dispatches the same command the pane does', async ($, on) => {
   const sent: object[] = []
-  setActiveWatch({ send: async cmd => void sent.push(cmd), stop() {} })
+  setActiveWatch({ send: async cmd => void sent.push(cmd), stop() {}, armRestartExpiry() {} })
   // Capture the band's handler from this module graph, so the sendWatchCommand it calls is the
   // one setActiveWatch drives, then run its onPress directly from the tree it returns.
   let handler: any

@@ -5,7 +5,7 @@ import type { AnswerAction } from './answers'
 import { postEngineControl } from './lib'
 import { UNBOUND_VIEW } from './paneState'
 import type { PaneNeed, PaneStage, PaneState, PaneSuite } from './paneState'
-import { sendWatchCommand } from './watch'
+import { armRestartExpiry, sendWatchCommand } from './watch'
 
 // The plugin validator only accepts an atom defined in the same file that reads it, so this
 // repeats paneState.ts's paneAtom exactly (same address, shape and initial value).
@@ -108,7 +108,11 @@ export const registerPane = (on: On): void => {
           await $.ui.toast(CANT_REACH)
           return
         }
-        if (r.ok) await update($, paneAtom, (s: PaneState) => ({ ...s, updateRestart: { phase: 'restarting' as const, since: Date.now() } }))
+        if (r.ok) {
+          const since = Date.now()
+          await update($, paneAtom, (s: PaneState) => ({ ...s, updateRestart: { phase: 'restarting' as const, since } }))
+          armRestartExpiry(since)
+        }
         else if (r.reason === 'agents-active') {
           await update($, paneAtom, (s: PaneState) => ({ ...s, updateRestart: { phase: 'agents-active' as const, count: r.count ?? 0 } }))
         } else await $.ui.toast(CANT_REACH)

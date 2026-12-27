@@ -411,6 +411,37 @@ test('watch client: a restarting note older than the restart window reverts to t
   expect(((await read(d, paneAtom)) as PaneState).updateRestart).toBeUndefined()
   h.stop()
 })
+test('watch client: the restarting note expires on its own timer even when no new state line arrives', async ($, _on) => {
+  const host = fakeHost()
+  const t = timers()
+  const d = mkDollar($, host, 's')
+  let clock = 1_000_000
+  const h = startWatch(d, { onSubmit: () => {}, onError: () => {}, platform: 'linux', now: () => clock, setTimeout: t.setTimeout, clearTimeout: t.clearTimeout })
+  await settle()
+  host.out(0, '{"t":"state","view":{"update":{"version":"0.5.0"}}}\n')
+  await settle()
+  const since = clock
+  await update(d, paneAtom, (s: PaneState) => ({ ...s, updateRestart: { phase: 'restarting' as const, since } }))
+  h.armRestartExpiry(since)
+  const armed = t.pending.filter(x => x.live)
+  expect(armed.length).toBe(1)
+  expect(armed[0]!.ms).toBe(90_000)
+  clock += 91_000
+  t.fire() // no new state message is delivered
+  await settle()
+  expect(((await read(d, paneAtom)) as PaneState).updateRestart).toBeUndefined()
+  expect(((await read(d, paneAtom)) as PaneState).view.update).toEqual({ version: '0.5.0' })
+  // Normal path: a state with no update hides it; the timer then changes nothing.
+  await update(d, paneAtom, (s: PaneState) => ({ ...s, updateRestart: { phase: 'restarting' as const, since: clock } }))
+  h.armRestartExpiry(clock)
+  host.out(0, '{"t":"state","view":{}}\n')
+  await settle()
+  expect(((await read(d, paneAtom)) as PaneState).updateRestart).toBeUndefined()
+  // stop() clears a pending timer.
+  h.armRestartExpiry(clock)
+  h.stop()
+  expect(t.pending.filter(x => x.live).length).toBe(0)
+})
 test('watch client: siteBugs is coerced to a safe count', async ($, _on) => {
   const host = fakeHost()
   const d = mkDollar($, host, 's')

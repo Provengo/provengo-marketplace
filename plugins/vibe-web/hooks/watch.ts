@@ -40,6 +40,8 @@ export interface WatchOpts {
 export interface WatchHandle {
   send(cmd: object): Promise<void>
   stop(): void
+  /** Arms the expiry of the restarting note entered at since, so it reverts even if no new state line arrives. */
+  armRestartExpiry(since: number): void
 }
 
 // Restart delay is 1s doubling per consecutive failure, capped at 30s. Only a child that stays up
@@ -122,6 +124,7 @@ export function startWatch($: WatchDollar, opts: WatchOpts): WatchHandle {
   let stopped = false
   let token: { token: unknown } | undefined
   let timer: unknown
+  let restartTimer: unknown
   let attempt = 0
   let run = 0
 
@@ -212,6 +215,20 @@ export function startWatch($: WatchDollar, opts: WatchOpts): WatchHandle {
   void launch()
 
   return {
+    armRestartExpiry(since: number): void {
+      if (stopped) return
+      if (restartTimer !== undefined) clearT(restartTimer)
+      const delay = Math.max(0, RESTART_NOTE_MS - (now() - since))
+      restartTimer = setT(() => {
+        restartTimer = undefined
+        void update($, paneAtom, (s: PaneState) => {
+          const r = s.updateRestart
+          if (r?.phase !== 'restarting' || r.since !== since || !s.view.update) return s
+          const { updateRestart, ...rest } = s
+          return rest
+        }).catch(() => undefined)
+      }, delay)
+    },
     async send(cmd: object): Promise<void> {
       if (!token) throw new Error("Can't reach Vibe-testing right now.")
       await $.process.send({ token: token.token as never, text: JSON.stringify(cmd) + '\n' })
@@ -219,6 +236,10 @@ export function startWatch($: WatchDollar, opts: WatchOpts): WatchHandle {
     stop(): void {
       stopped = true
       void setConnected(false)
+      if (restartTimer !== undefined) {
+        clearT(restartTimer)
+        restartTimer = undefined
+      }
       if (timer !== undefined) {
         clearT(timer)
         timer = undefined
@@ -241,6 +262,11 @@ let activeWatch: WatchHandle | null = null
 
 export function setActiveWatch(h: WatchHandle | null): void {
   activeWatch = h
+}
+
+/** Called by the pane when it enters the restarting note: starts the timer that ends it. */
+export function armRestartExpiry(since: number): void {
+  activeWatch?.armRestartExpiry(since)
 }
 
 export function sendWatchCommand(cmd: object): Promise<void> {
