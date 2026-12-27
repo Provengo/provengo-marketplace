@@ -1,1 +1,3 @@
+node_modules/
+.superpowers/
 plugins/vibe-web/.claude-plugin/types/
