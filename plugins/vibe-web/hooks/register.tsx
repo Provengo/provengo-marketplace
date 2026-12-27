@@ -1,6 +1,6 @@
 import type { CoreEngineInterface, Register } from 'claude-code'
 import { atom, read } from 'claude-code'
-import { hostArgv, isEngineStale, pageUrl, probeHealth, readDiscovery, unwrapGuidance } from './lib'
+import { hostArgv, isEngineStale, pageUrl, postEngineControl, probeHealth, readDiscovery, readRestarting, unwrapGuidance } from './lib'
 import { parseStopArgs, parseStopCount, stopMessage } from './stop'
 import { isMainTurn, isPluginOrigin, mirrorPost } from './mirror'
 
@@ -79,6 +79,11 @@ let stoppedByUser = false
 // The guidance last delivered as the launch turn's hidden command context; the next compose skips its section once so it is not doubled.
 let inlinedGuidance: string | undefined
 const TERMS_POLL_MS = 3000
+// During a fleet restart the autoload waits this long at most (inside the reconnect timeout), polling this often.
+const RESTART_WAIT_MAX_MS = 25_000
+const RESTART_POLL_MS = 250
+const sleepMs = (ms: number) =>
+  new Promise<void>(r => (globalThis as unknown as { setTimeout(fn: () => void, ms: number): unknown }).setTimeout(() => r(), ms))
 
 // Tolerant post to the page: any failure (no engine, rejection, non-2xx) is swallowed.
 async function postMirror(
@@ -174,15 +179,31 @@ async function reconnectOnce($: CoreEngineInterface, env: Record<string, string>
     const hasProject = await $.fs.exists(`${cwd}/vibe.json`)
     // Is an engine already live for this folder?
     const hasDiscovery = hasProject && (await $.fs.exists(`${cwd}/.vibe/engine.json`))
-    const found = hasDiscovery ? await readDiscovery(cwd, $).catch(() => null) : null
-    const engineLive = found
+    let found = hasDiscovery ? await readDiscovery(cwd, $).catch(() => null) : null
+    let engineLive = found
       ? await probeHealth((u) => $.http.fetch(u).then((r) => ({ ok: r.ok, status: r.status })), pageUrl(found.port))
       : false
-    const plan = reconnectPlan({ hasProject, hasDiscovery: !!found, engineLive })
+    // A fleet restart leaves a gap with no live engine; its marker says one is coming back.
+    const until = hasProject && !engineLive ? await readRestarting(cwd, $, Date.now()) : null
+    let plan = reconnectPlan({ hasProject, hasDiscovery: !!found, engineLive, restarting: until !== null })
     if (plan === 'none') return
     const platform =
       (globalThis as { process?: { platform?: string } }).process?.platform ??
       (/^[A-Za-z]:[\\/]/.test(cwd) ? 'win32' : 'linux')
+    if (plan === 'wait' && until !== null) {
+      // Wait for the relaunched engine (same port and token, so discovery is current); never start a competitor.
+      const deadline = Math.min(until, Date.now() + RESTART_WAIT_MAX_MS)
+      while (Date.now() < deadline && !engineLive) {
+        await sleepMs(RESTART_POLL_MS)
+        found = await readDiscovery(cwd, $).catch(() => null)
+        engineLive = found
+          ? await probeHealth((u) => $.http.fetch(u).then((r) => ({ ok: r.ok, status: r.status })), pageUrl(found.port))
+          : false
+      }
+      // Still not back: leave it for the next prompt (the marker expires, then autoload applies).
+      if (!engineLive || !found) return
+      plan = 'rebind'
+    }
     if (plan === 'rebind' && found) {
       if (!shouldRebind({ cwd, sessionId, hasDiscovery: true, engineLive: true })) return
       await executeRebind(makeSeams($), { projectDir: cwd, sessionId, platform, env, found })
@@ -359,6 +380,15 @@ export const register: Register = on => {
     const { all, force } = parseStopArgs(e.args ?? '')
     const { value: bound } = await $.state.get(BOUND)
     const project = typeof bound === 'string' && bound !== '' ? bound : cwd
+    // Prefer the engine-control API; null means the engine could not be reached, so use the CLI.
+    const reply = await postEngineControl($, project, { op: 'stop', all, force })
+    if (reply) {
+      if (reply.ok) {
+        return { text: all ? 'Shutting down every Vibe-testing engine.' : stopMessage({ all, exitCode: 0, project, count: 1 }) }
+      }
+      if (reply.reason === 'agents-active') return { text: stopMessage({ all, exitCode: 2, project }) }
+      return { text: 'Could not shut down the backend.' }
+    }
     const argv = ['vibe-engine', 'stop', ...(all ? ['--all'] : ['--project', project]), ...(force ? ['--force'] : [])]
     try {
       const r = await $.process.run(hostArgv(platform, argv), { env })

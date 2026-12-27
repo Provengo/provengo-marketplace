@@ -66,7 +66,14 @@ function safeView(v: unknown): PaneView {
     toolWarning: safeWarning(o.toolWarning),
     siteBugs: typeof o.siteBugs === 'number' && o.siteBugs > 0 ? o.siteBugs : 0,
     autopilot: o.autopilot === true,
+    ...(safeUpdate(o.update) ? { update: safeUpdate(o.update) } : {}),
   }
+}
+
+function safeUpdate(u: unknown): { version: string } | null {
+  if (typeof u !== 'object' || u === null || Array.isArray(u)) return null
+  const v = (u as { version?: unknown }).version
+  return typeof v === 'string' && v !== '' ? { version: v } : null
 }
 
 function safeWarning(w: unknown): ToolWarning | null {
@@ -123,7 +130,12 @@ export function startWatch($: WatchDollar, opts: WatchOpts): WatchHandle {
     try {
       if (msg.t === 'state') {
         const view = safeView(msg.view)
-        void update($, paneAtom, s => ({ ...s, view, connected: true, everConnected: true })).catch(() => undefined)
+        // Once the engine no longer reports an update (it restarted into the new version), the restart
+        // confirmation is over: forget it so the next update starts from the plain note.
+        void update($, paneAtom, (s: PaneState) => {
+          const { updateRestart, ...rest } = s
+          return { ...rest, view, connected: true, everConnected: true, ...(view.update && updateRestart ? { updateRestart } : {}) }
+        }).catch(() => undefined)
         opts.onState?.(view)
       } else if (msg.t === 'submit') opts.onSubmit(msg.item)
       else opts.onError(msg.message)

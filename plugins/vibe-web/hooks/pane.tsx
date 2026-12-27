@@ -1,7 +1,8 @@
-import { atom, read } from 'claude-code'
+import { atom, read, update } from 'claude-code'
 import type { On } from 'claude-code'
-import { answerNeed, canAnswerInline } from './answers'
+import { answerNeed, canAnswerInline, CANT_REACH } from './answers'
 import type { AnswerAction } from './answers'
+import { postEngineControl } from './lib'
 import { UNBOUND_VIEW } from './paneState'
 import type { PaneNeed, PaneStage, PaneState, PaneSuite } from './paneState'
 import { sendWatchCommand } from './watch'
@@ -13,6 +14,9 @@ const paneAtom = atom(
   { view: UNBOUND_VIEW, connected: false } as PaneState,
   { shape: 'pane-v2' },
 )
+
+// The project folder /pvg-vibe-web bound this session to (same address register.tsx writes).
+const BOUND = { plugin: 'vibe-web', key: 'boundDir' } as const
 
 const HEADERS = {
   mirror: 'Driving from Claude Code',
@@ -91,6 +95,62 @@ export const registerPane = (on: On): void => {
 
     const answer = (need: PaneNeed, action: AnswerAction) =>
       answerNeed(need, action, { connected, send: sendWatchCommand, toast: t => $.ui.toast(t) })
+    // "Restart to update": one engine-control call for every engine on this machine. Without force the
+    // engine refuses while agents are working, and the pane then asks before ending that work.
+    const restartForUpdate = async (force: boolean): Promise<void> => {
+      try {
+        const cwd = await $.session.cwd()
+        const { value: bound } = await $.state.get(BOUND)
+        const dir = typeof bound === 'string' && bound !== '' ? bound : cwd
+        const body = force ? { op: 'restart' as const, all: true, force: true } : { op: 'restart' as const, all: true }
+        const r = dir === '' ? null : await postEngineControl($, dir, body)
+        if (!r) {
+          await $.ui.toast(CANT_REACH)
+          return
+        }
+        if (r.ok) await update($, paneAtom, (s: PaneState) => ({ ...s, updateRestart: { phase: 'restarting' as const } }))
+        else if (r.reason === 'agents-active') {
+          await update($, paneAtom, (s: PaneState) => ({ ...s, updateRestart: { phase: 'agents-active' as const, count: r.count ?? 0 } }))
+        } else await $.ui.toast(CANT_REACH)
+      } catch {
+        try {
+          await $.ui.toast(CANT_REACH)
+        } catch {
+          // Nothing more to do.
+        }
+      }
+    }
+    const dismissRestart = () =>
+      void update($, paneAtom, (s: PaneState) => {
+        const { updateRestart, ...rest } = s
+        return rest
+      }).catch(() => undefined)
+    const updateNote = (u: { version: string }) => {
+      const phase = state.updateRestart
+      return (
+        <Box flexDirection="column" borderStyle="round" borderColor="warning" paddingX={1}>
+          <Text bold color="warning">{`Update available (version ${u.version})`}</Text>
+          {phase === undefined && (
+            <Box flexDirection="column">
+              <Text dimColor wrap="wrap">Restarting stops every Vibe-testing engine on this machine, installs the update, and starts them again.</Text>
+              <Button key="update:restart" onPress={() => void restartForUpdate(false)}>Restart to update</Button>
+            </Box>
+          )}
+          {phase?.phase === 'restarting' && <Text>Updating and restarting…</Text>}
+          {phase?.phase === 'agents-active' && (
+            <Box flexDirection="column">
+              <Text bold color="error" wrap="wrap">
+                {`${phase.count === 1 ? '1 agent is' : `${phase.count} agents are`} still working; restarting now will stop ${phase.count === 1 ? 'it' : 'them'}.`}
+              </Text>
+              <Box>
+                <Button key="update:force" onPress={() => void restartForUpdate(true)}>Restart anyway</Button>
+                <Button key="update:cancel" onPress={dismissRestart}>Not now</Button>
+              </Box>
+            </Box>
+          )}
+        </Box>
+      )
+    }
     const buttons = (n: PaneNeed) => {
       if (!canAnswerInline(n)) return <Text dimColor>Answer in chat, or open the page</Text>
       if (n.kind === 'card') {
@@ -127,6 +187,7 @@ export const registerPane = (on: On): void => {
             <Text bold color="warning">{STALE_BANNER}</Text>
           </Box>
         )}
+        {view.update && updateNote(view.update)}
         {warn && (
           <Box flexDirection="column" borderStyle="round" borderColor="warning" paddingX={1}>
             <Text bold color="warning" wrap="truncate-end">{warn.detail}</Text>

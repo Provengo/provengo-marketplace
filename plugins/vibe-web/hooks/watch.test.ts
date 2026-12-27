@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { read } from 'claude-code'
+import { read, update } from 'claude-code'
 import { paneAtom, UNBOUND_VIEW } from './paneState'
 import type { PaneState, PaneView } from './paneState'
 import { parseWatchLine, startWatch } from './watch'
@@ -361,6 +361,34 @@ test('watch client: autopilot passes through only when exactly true', async ($, 
   h.stop()
 })
 
+test('watch client: update passes through only as {version}, and clears the restart confirmation once gone', async ($, _on) => {
+  const host = fakeHost()
+  const d = mkDollar($, host, 's')
+  const h = startWatch(d, { onSubmit: () => {}, onError: () => {}, platform: 'linux' })
+  await settle()
+  host.out(0, '{"t":"state","view":{"update":{"version":"0.5.0"}}}\n')
+  await settle()
+  expect(((await read(d, paneAtom)).view as PaneView).update).toEqual({ version: '0.5.0' })
+  host.out(0, '{"t":"state","view":{"update":{"version":7}}}\n')
+  await settle()
+  expect(((await read(d, paneAtom)).view as PaneView).update).toBeUndefined()
+  h.stop()
+})
+
+test('watch client: a still-pending update keeps the restart confirmation; a gone update clears it', async ($, _on) => {
+  const host = fakeHost()
+  const d = mkDollar($, host, 's')
+  const h = startWatch(d, { onSubmit: () => {}, onError: () => {}, platform: 'linux' })
+  await settle()
+  await update(d, paneAtom, (s: PaneState) => ({ ...s, updateRestart: { phase: 'restarting' as const } }))
+  host.out(0, '{"t":"state","view":{"update":{"version":"0.5.0"}}}\n')
+  await settle()
+  expect(((await read(d, paneAtom)) as PaneState).updateRestart).toEqual({ phase: 'restarting' })
+  host.out(0, '{"t":"state","view":{}}\n')
+  await settle()
+  expect(((await read(d, paneAtom)) as PaneState).updateRestart).toBeUndefined()
+  h.stop()
+})
 test('watch client: siteBugs is coerced to a safe count', async ($, _on) => {
   const host = fakeHost()
   const d = mkDollar($, host, 's')

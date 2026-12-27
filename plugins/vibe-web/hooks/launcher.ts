@@ -305,9 +305,16 @@ export function needsReconnect(
  * engine is running, e.g. after a clean shutdown). This is the decision that used to be missing: a
  * stopped project just returned "no discovery" and never came back.
  */
-export function reconnectPlan(s: { hasProject: boolean; hasDiscovery: boolean; engineLive: boolean }): 'none' | 'rebind' | 'autoload' {
+export function reconnectPlan(s: {
+  hasProject: boolean
+  hasDiscovery: boolean
+  engineLive: boolean
+  /** An unexpired restarting marker: the engine is coming back, so never start a competitor. */
+  restarting?: boolean
+}): 'none' | 'rebind' | 'autoload' | 'wait' {
   if (!s.hasProject) return 'none'
   if (s.hasDiscovery && s.engineLive) return 'rebind'
+  if (s.restarting) return 'wait'
   return 'autoload'
 }
 

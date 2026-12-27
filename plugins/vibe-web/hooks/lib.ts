@@ -128,6 +128,66 @@ export async function readDiscovery(
   }
 }
 
+// The engine's `.vibe/restarting.json` deadline (epoch ms), only while it is still in the future;
+// missing, corrupt or expired reads as null (the engine is not mid-restart).
+export function parseRestarting(text: string, now: number): number | null {
+  try {
+    const raw = JSON.parse(text) as { until?: unknown } | null
+    return raw && typeof raw.until === 'number' && Number.isFinite(raw.until) && raw.until > now ? raw.until : null
+  } catch {
+    return null
+  }
+}
+
+// Reads the unexpired restart deadline for a project; null when there is none.
+export async function readRestarting(
+  projectDir: string,
+  $: { fs: { read: (path: string) => Promise<unknown> } },
+  now: number,
+): Promise<number | null> {
+  try {
+    return parseRestarting((await $.fs.read(`${projectDir}/.vibe/restarting.json`)) as string, now)
+  } catch {
+    return null
+  }
+}
+
+// What POST /api/engine/control answers. `agents-active` means in-scope engines have work running.
+export type ControlReply = { ok: true } | { ok: false; reason: string; count?: number; engines?: string[] }
+
+// Posts one engine-control request with the engine's own token. Null when the engine cannot be reached
+// (no discovery, network failure, or a reply that is not the control API's JSON), so callers can fall back.
+export async function postEngineControl(
+  $: {
+    fs: { read: (path: string) => Promise<unknown> }
+    http: { fetch: (url: string, init?: any) => Promise<{ text: string }> }
+  },
+  projectDir: string,
+  body: { op: 'stop' | 'restart'; all?: boolean; force?: boolean },
+): Promise<ControlReply | null> {
+  try {
+    const found = await readDiscovery(projectDir, $)
+    if (!found) return null
+    const r = await $.http.fetch(pageUrl(found.port) + '/api/engine/control', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + found.token, 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    const j = JSON.parse(r.text) as { ok?: unknown; reason?: unknown; count?: unknown; engines?: unknown } | null
+    if (!j || typeof j.ok !== 'boolean') return null
+    if (j.ok) return { ok: true }
+    const out: { ok: false; reason: string; count?: number; engines?: string[] } = {
+      ok: false,
+      reason: typeof j.reason === 'string' ? j.reason : 'unknown',
+    }
+    if (typeof j.count === 'number') out.count = j.count
+    if (Array.isArray(j.engines)) out.engines = j.engines.filter((x): x is string => typeof x === 'string')
+    return out
+  } catch {
+    return null
+  }
+}
+
 // True only when `${url}/api/health` answers ok; any failure or throw is false.
 export async function probeHealth(
   fetchSeam: (url: string) => Promise<{ ok: boolean; status: number }>,

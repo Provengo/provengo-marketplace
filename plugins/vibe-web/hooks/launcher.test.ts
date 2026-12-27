@@ -266,6 +266,20 @@ test('reconnectPlan: a project whose engine is stopped autoloads (start it)', ()
   expect(reconnectPlan({ hasProject: true, hasDiscovery: true, engineLive: false })).toBe('autoload')
 })
 
+test('reconnectPlan: no live engine but an unexpired restarting marker waits, never autoloads', () => {
+  expect(reconnectPlan({ hasProject: true, hasDiscovery: false, engineLive: false, restarting: true })).toBe('wait')
+  expect(reconnectPlan({ hasProject: true, hasDiscovery: true, engineLive: false, restarting: true })).toBe('wait')
+})
+
+test('reconnectPlan: an absent or expired marker keeps the current autoload behavior', () => {
+  expect(reconnectPlan({ hasProject: true, hasDiscovery: false, engineLive: false, restarting: false })).toBe('autoload')
+  expect(reconnectPlan({ hasProject: true, hasDiscovery: false, engineLive: false })).toBe('autoload')
+})
+
+test('reconnectPlan: a live engine rebinds even while a marker is present', () => {
+  expect(reconnectPlan({ hasProject: true, hasDiscovery: true, engineLive: true, restarting: true })).toBe('rebind')
+})
+
 import { npmLsArgv, readinessFromProbe, reconnectPlan, startAndBind } from './launcher'
 
 test('no-project: empty project folder gives a plain note', () => {

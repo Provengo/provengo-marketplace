@@ -57,6 +57,8 @@ export interface PaneView {
   siteBugs?: number
   // True when the user's autopilot mode is on; optional so older stored views still load.
   autopilot?: boolean
+  // A newer engine is on npm; the note stays until the engine restarts. Optional: older engines omit it.
+  update?: { version: string } | null
 }
 
 export interface OutboxItem {
@@ -83,6 +85,8 @@ export interface PaneState {
   engineStale?: boolean
   // Sticky: true once any engine connected this session; resets on a full Claude restart.
   everConnected?: boolean
+  // Where the "Restart to update" confirmation stands; absent until the person presses it.
+  updateRestart?: { phase: 'restarting' } | { phase: 'agents-active'; count: number }
 }
 
 // What the pane shows before a project is bound.

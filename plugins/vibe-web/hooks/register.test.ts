@@ -266,3 +266,128 @@ test('a failed submit keeps the dedup: the guidance already went as context, so 
   expect(await compose()).not.toContain(GUIDE_SECTION)
   expect(await compose()).toContain(GUIDE_SECTION)
 })
+
+// ---- /pvg-vibe-stop through the engine-control API, with the CLI as the unreachable fallback ----
+
+type Fetched = { url: string; method?: string; headers?: Record<string, string>; body?: string }
+
+// Drives /pvg-vibe-stop. `reply` is the control API's answer (a string body) or 'down' for an unreachable engine.
+async function driveStop($: any, on: any, args: string, reply: string | 'down', cliStdout = 'Engine stopped\n', cliExit = 0) {
+  const fetched: Fetched[] = []
+  const runs: string[][] = []
+  on('process.hookEnv', () => ({ value: { CLAUDE_CODE_SESSION_ID: 'sess-stop', CLAUDE_PROJECT_DIR: '/proj' } }))
+  on('state.get', () => ({ value: { value: undefined, version: 0 } }))
+  on('fs.read', () => ({ value: JSON.stringify({ port: 4517, token: 'tok' }) }))
+  on('http.fetch', (_: any, e: any) => {
+    fetched.push({ url: e.url, ...(e.init ?? e) })
+    if (reply === 'down') throw new Error('ECONNREFUSED')
+    return { value: { status: 200, ok: true, headers: {}, text: reply } }
+  })
+  on('process.run', (_: any, e: any) => {
+    runs.push(e.argv)
+    return { value: { exitCode: cliExit, stdout: cliStdout, stderr: '' } }
+  })
+  const result: any = await $.command.run({ command: 'pvg-vibe-stop', args } as any)
+  return { result, fetched, runs }
+}
+
+const controlBodies = (f: Fetched[]) => f.filter(x => x.url.endsWith('/api/engine/control')).map(x => JSON.parse(x.body ?? '{}'))
+
+test('/pvg-vibe-stop posts {op:stop,all:false,force:false} with the bearer token when the engine is reachable', async ($, on) => {
+  const { result, fetched, runs } = await driveStop($, on, '', JSON.stringify({ ok: true }))
+  expect(controlBodies(fetched)).toEqual([{ op: 'stop', all: false, force: false }])
+  expect(fetched[0]!.url).toBe('http://127.0.0.1:4517/api/engine/control')
+  expect(fetched[0]!.method).toBe('POST')
+  expect(fetched[0]!.headers?.Authorization).toBe('Bearer tok')
+  expect(runs).toEqual([])
+  expect(String(result.text)).toContain('Shut down the backend')
+})
+
+test('/pvg-vibe-stop --all --force posts {op:stop,all:true,force:true}', async ($, on) => {
+  const { fetched, runs } = await driveStop($, on, '--all --force', JSON.stringify({ ok: true }))
+  expect(controlBodies(fetched)).toEqual([{ op: 'stop', all: true, force: true }])
+  expect(runs).toEqual([])
+})
+
+test('/pvg-vibe-stop reports agents-active with the same copy as the CLI refusal', async ($, on) => {
+  const { result, runs } = await driveStop($, on, '', JSON.stringify({ ok: false, reason: 'agents-active', engines: ['/proj'], count: 1 }))
+  expect(String(result.text)).toContain('has a test running; nothing was stopped')
+  expect(String(result.text)).toContain('--force')
+  expect(runs).toEqual([])
+})
+
+test('/pvg-vibe-stop falls back to the vibe-engine stop CLI when the engine is unreachable, and reports via stopMessage', async ($, on) => {
+  const { result, runs } = await driveStop($, on, '--force', 'down')
+  expect(runs.length).toBe(1)
+  expect(runs[0]!.join(' ')).toContain('vibe-engine stop --project /proj --force')
+  expect(String(result.text)).toBe('Shut down the backend for /proj.')
+})
+
+test('/pvg-vibe-stop fallback reports "none running" when the CLI says nothing was running', async ($, on) => {
+  const { result } = await driveStop($, on, '', 'down', 'Engine was not running\n')
+  expect(String(result.text)).toBe('No Vibe-testing backend is running.')
+})
+
+// ---- autoload during a fleet restart: wait for the engine, never start a competitor ----
+
+// A project whose engine is down; `until` is the restarting marker's deadline (null = no marker).
+// `liveAfterMs` flips the health probe to ok that long after the first probe (null = never).
+function seedRestartGap(on: any, env: { sid: string; until: number | null; liveAfterMs: number | null }) {
+  const runs: string[][] = []
+  let firstProbe: number | null = null
+  on('process.hookEnv', () => ({ value: { CLAUDE_CODE_SESSION_ID: env.sid, CLAUDE_PROJECT_DIR: '/proj' } }))
+  on('fs.exists', () => ({ value: true }))
+  on('fs.read', (_: any, e: any) => {
+    if (String(e.path).endsWith('restarting.json')) {
+      if (env.until === null) throw new Error('ENOENT')
+      return { value: JSON.stringify({ until: env.until }) }
+    }
+    return { value: JSON.stringify({ port: 4517, token: 'tok' }) }
+  })
+  on('http.fetch', (_: any, e: any) => {
+    if (!String(e.url).endsWith('/api/health')) return { value: { status: 200, ok: true, headers: {}, text: '{}' } }
+    firstProbe ??= Date.now()
+    const up = env.liveAfterMs !== null && Date.now() - firstProbe >= env.liveAfterMs
+    return { value: { status: up ? 200 : 503, ok: up, headers: {}, text: '' } }
+  })
+  on('state.get', () => ({ value: { value: { shape: 'pane-v2', value: { view: UNBOUND_VIEW, connected: false } }, version: 1 } }))
+  on('process.run', (_: any, e: any) => {
+    runs.push(e.argv)
+    return { value: { exitCode: 0, stdout: '', stderr: '' } }
+  })
+  on('prompt.submit', (_: any, e: any) => ({ text: e.text }))
+  return runs
+}
+
+const startedAnEngine = (runs: string[][]) => runs.some(a => a.includes('start'))
+const boundASession = (runs: string[][]) => runs.some(a => a.includes('bind'))
+
+test('an unexpired restarting marker with no live engine waits, and never starts a competitor engine', async ($, on) => {
+  const runs = seedRestartGap(on, { sid: 'sess-wait-1', until: Date.now() + 700, liveAfterMs: null })
+  await $.prompt.submit(plain('hello'))
+  await settleAll()
+  expect(startedAnEngine(runs)).toBe(false)
+  expect(boundASession(runs)).toBe(false)
+})
+
+test('the wait reconnects (rebinds) once the relaunched engine answers, still without starting one', async ($, on) => {
+  const runs = seedRestartGap(on, { sid: 'sess-wait-2', until: Date.now() + 5000, liveAfterMs: 300 })
+  await $.prompt.submit(plain('hello'))
+  await settleAll()
+  expect(startedAnEngine(runs)).toBe(false)
+  expect(boundASession(runs)).toBe(true)
+})
+
+test('an expired restarting marker autoloads as before', async ($, on) => {
+  const runs = seedRestartGap(on, { sid: 'sess-wait-3', until: Date.now() - 1000, liveAfterMs: null })
+  await $.prompt.submit(plain('hello'))
+  await settleAll()
+  expect(startedAnEngine(runs)).toBe(true)
+})
+
+test('no restarting marker autoloads as before', async ($, on) => {
+  const runs = seedRestartGap(on, { sid: 'sess-wait-4', until: null, liveAfterMs: null })
+  await $.prompt.submit(plain('hello'))
+  await settleAll()
+  expect(startedAnEngine(runs)).toBe(true)
+})

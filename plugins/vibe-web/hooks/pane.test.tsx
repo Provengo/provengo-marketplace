@@ -438,3 +438,110 @@ test('a working suite leads the row with the working marker, not your turn', asy
   expect(out).not.toContain('your turn')
   expect(out).not.toContain('open the page, or ask me here')
 })
+
+// ---- update note + restart confirmation ----
+
+const UPDATE = { version: '0.5.0' }
+
+// A stateful pane atom plus a recording engine-control endpoint. `reply` answers each control POST in turn.
+function seedUpdate($: any, on: any, state: PaneState, replies: string[], opts: { down?: boolean } = {}) {
+  const posts: { url: string; headers?: Record<string, string>; body: any }[] = []
+  const toasts: string[] = []
+  let stored: PaneState = state
+  on('state.get', (_: any, e: any) =>
+    e?.key === 'boundDir'
+      ? { value: { value: undefined, version: 0 } }
+      : { value: { value: { shape: 'pane-v2', value: stored }, version: 1 } })
+  on('state.set', (_: any, e: any) => {
+    stored = (e.value?.value ?? e.value) as PaneState
+    return { value: { isSet: true, version: 2 } }
+  })
+  on('session.cwd', () => ({ value: '/proj' }))
+  on('fs.read', () => ({ value: JSON.stringify({ port: 4517, token: 'tok' }) }))
+  on('http.fetch', (_: any, e: any) => {
+    if (opts.down) throw new Error('ECONNREFUSED')
+    const init = e.init ?? e
+    posts.push({ url: e.url, headers: init.headers, body: JSON.parse(init.body) })
+    return { value: { status: 200, ok: true, headers: {}, text: replies.shift() ?? '{"ok":true}' } }
+  })
+  on('ui.toast', (_: any, e: { text: string }) => {
+    toasts.push(e.text)
+    return { value: undefined }
+  })
+  return { posts, toasts, current: () => stored }
+}
+
+// The stub store does not trigger a redraw (the host does), so draw the stored state afresh.
+async function redrawn($: any): Promise<{ ui: any; out: string }> {
+  const ui = await $.ui.mount(PANE)
+  return { ui, out: await texts(ui) }
+}
+
+async function texts(ui: any): Promise<string> {
+  return (await ui.findAll({ type: 'Text' })).map((n: { text: string }) => n.text).join('\n')
+}
+
+test('an update in the view shows the "Update available (version X)" line and a restart control', async ($, on) => {
+  on('state.get', () => ({ value: { value: { shape: 'pane-v2', value: { view: view({ update: UPDATE }), connected: true } }, version: 1 } }))
+  const ui = await $.ui.mount(PANE)
+  const out = await texts(ui)
+  const keys = (await ui.findAll({ type: 'Button' })).map((b: { key?: string }) => b.key)
+  await ui.unmount()
+  expect(out).toContain('Update available (version 0.5.0)')
+  expect(keys).toEqual(['update:restart'])
+})
+
+test('no update line when the view carries no update', async ($, on) => {
+  const out = await shown($, on, { view: view({ update: null }), connected: true })
+  expect(out).not.toContain('Update available')
+})
+
+test('no update line for the unbound view (older engines send no update)', async ($, on) => {
+  const out = await shown($, on, { view: UNBOUND_VIEW, connected: true })
+  expect(out).not.toContain('Update available')
+})
+
+test('confirming posts {op:restart,all:true} with the engine token, then shows the restarting line', async ($, on) => {
+  const seeded = seedUpdate($, on, { view: view({ update: UPDATE }), connected: true }, ['{"ok":true}'])
+  const ui = await $.ui.mount(PANE)
+  await ui.press({ key: 'update:restart' })
+  expect(seeded.posts.length).toBe(1)
+  expect(seeded.posts[0]!.url).toBe('http://127.0.0.1:4517/api/engine/control')
+  expect(seeded.posts[0]!.headers?.Authorization).toBe('Bearer tok')
+  expect(seeded.posts[0]!.body).toEqual({ op: 'restart', all: true })
+  expect(seeded.current().updateRestart).toEqual({ phase: 'restarting' })
+  await ui.unmount()
+  const again = await redrawn($)
+  await again.ui.unmount()
+  expect(again.out).toContain('Updating and restarting')
+  expect(again.out).not.toContain('Restart to update')
+})
+
+test('an agents-active reply raises the alert and a force confirmation that posts force:true', async ($, on) => {
+  const seeded = seedUpdate($, on, { view: view({ update: UPDATE }), connected: true }, [
+    '{"ok":false,"reason":"agents-active","engines":["/proj"],"count":2}',
+    '{"ok":true}',
+  ])
+  const ui = await $.ui.mount(PANE)
+  await ui.press({ key: 'update:restart' })
+  expect(seeded.posts[0]!.body).toEqual({ op: 'restart', all: true })
+  expect(seeded.current().updateRestart).toEqual({ phase: 'agents-active', count: 2 })
+  await ui.unmount()
+  const again = await redrawn($)
+  expect(again.out).toContain('2 agents are still working; restarting now will stop them.')
+  const keys = (await again.ui.findAll({ type: 'Button' })).map((b: { key?: string }) => b.key)
+  expect(keys).toEqual(['update:force', 'update:cancel'])
+  await again.ui.press({ key: 'update:force' })
+  expect(seeded.posts[1]!.body).toEqual({ op: 'restart', all: true, force: true })
+  expect(seeded.current().updateRestart).toEqual({ phase: 'restarting' })
+  await again.ui.unmount()
+})
+
+test('an unreachable engine toasts the plain message and leaves the note as it was', async ($, on) => {
+  const seeded = seedUpdate($, on, { view: view({ update: UPDATE }), connected: true }, [], { down: true })
+  const ui = await $.ui.mount(PANE)
+  await ui.press({ key: 'update:restart' })
+  await ui.unmount()
+  expect(seeded.toasts).toEqual(["Can't reach Vibe-testing right now."])
+  expect(seeded.current().updateRestart).toBeUndefined()
+})
