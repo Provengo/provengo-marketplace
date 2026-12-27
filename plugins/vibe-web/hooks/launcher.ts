@@ -212,6 +212,55 @@ export function npmLsArgv(platform: string): string[] {
   return hostArgv(platform, ['npm', 'ls', '-g', '@provengo/vibe-testing', '--json', '--depth=0'])
 }
 
+export function npmInstallArgv(platform: string): string[] {
+  return hostArgv(platform, ['npm', 'install', '-g', '@provengo/vibe-testing@latest'])
+}
+
+/** What the engine check/install needs: a command runner that resolves with the exit code and output,
+ * and rejects only when the command cannot start at all. */
+type RunCommand = (
+  argv: readonly string[],
+  env?: Record<string, string>,
+) => Promise<{ exitCode: number; stdout: string; stderr: string }>
+
+async function probeEngine(run: RunCommand, platform: string, env: Record<string, string>): Promise<EngineProbe> {
+  try {
+    // npm exits non-zero but still prints JSON when the package is absent, so a non-zero exit is not a failure.
+    const r = await run(npmLsArgv(platform), env)
+    return { kind: 'checked', lsOutput: r.stdout }
+  } catch {
+    return { kind: 'probe-failed' }
+  }
+}
+
+/**
+ * Makes sure the global engine is present and at least `min`, installing or updating it with npm when it
+ * is not. Any install (including a dev `npm link`) that already meets `min` reads as ready, so this never
+ * clobbers it. When npm itself could not run or gave no usable output, no install is attempted (nothing to
+ * build on). Never throws; returns the final readiness and a short note when it installed something.
+ */
+export async function ensureEngineReady(
+  run: RunCommand,
+  args: { platform: string; env: Record<string, string>; min: string },
+): Promise<{ readiness: { ready: boolean; guidance?: string }; note: string }> {
+  const { platform, env, min } = args
+  const probe = await probeEngine(run, platform, env)
+  const before = readinessFromProbe(probe, min)
+  if (before.ready) return { readiness: before, note: '' }
+  // Only a usable probe that simply shows the engine missing or too old is installable; a failed probe
+  // (npm absent, or unparseable output) means there is nothing we can safely act on.
+  if (probe.kind === 'probe-failed' || !isNpmLsJson(probe.lsOutput)) return { readiness: before, note: '' }
+  let installed: { exitCode: number }
+  try {
+    installed = await run(npmInstallArgv(platform), env)
+  } catch {
+    return { readiness: before, note: '' }
+  }
+  if (installed.exitCode !== 0) return { readiness: before, note: '' }
+  const after = readinessFromProbe(await probeEngine(run, platform, env), min)
+  return { readiness: after, note: after.ready ? 'Installed the Vibe-testing engine for you.' : '' }
+}
+
 /** Fire-and-forget: submit the typed request as a real prompt. Empty submits nothing; failures never escape. */
 export function submitRequest(submit: (text: string) => Promise<unknown>, request: string): void {
   const trimmed = request.trim()

@@ -5,8 +5,8 @@ import { parseStopArgs, parseStopCount, stopMessage } from './stop'
 import { isMainTurn, isPluginOrigin, mirrorPost } from './mirror'
 
 import { bashTouchesEngineOwned, isEngineAgentValue, isEngineOwnedPath } from './guard'
-import { cwdStateOf, executeLaunch, executeRebind, needsReconnect, npmLsArgv, parseCommandArgs, planLaunch, readinessFromProbe, reconnectPlan, shouldRebind, startAndBind, submitRequest, shouldBrief, BRIEF_INSTRUCTION } from './launcher'
-import type { EngineProbe, LaunchSeams } from './launcher'
+import { cwdStateOf, ensureEngineReady, executeLaunch, executeRebind, needsReconnect, parseCommandArgs, planLaunch, reconnectPlan, shouldRebind, startAndBind, submitRequest, shouldBrief, BRIEF_INSTRUCTION } from './launcher'
+import type { LaunchSeams } from './launcher'
 import { registerBand } from './band'
 import { registerPane, STALE_BANNER } from './pane'
 import { probeTerms, startTermsPoll } from './terms'
@@ -377,14 +377,10 @@ export const register: Register = on => {
       (globalThis as { process?: { platform?: string } }).process?.platform ??
       (/^[A-Za-z]:[\\/]/.test(cwd) ? 'win32' : 'linux')
 
-    let probe: EngineProbe
-    try {
-      const r = await $.process.run(npmLsArgv(platform), { env })
-      // npm exits non-zero but still prints JSON when the package is absent.
-      probe = { kind: 'checked', lsOutput: r.stdout }
-    } catch {
-      probe = { kind: 'probe-failed' }
-    }
+    // Make sure the engine is installed and current, installing or updating it if not. A dev link, or any
+    // install that already meets MIN_ENGINE, reads as ready — so this never clobbers it.
+    const seams = makeSeams($)
+    const { readiness, note: installNote } = await ensureEngineReady(seams.run, { platform, env, min: MIN_ENGINE })
 
     const { directive, instruction } = parseCommandArgs(e.args ?? '')
     let cwdState: 'empty' | 'project' | 'nonempty' = 'nonempty'
@@ -401,14 +397,14 @@ export const register: Register = on => {
     const plan = planLaunch({
       cwd,
       sessionId: env.CLAUDE_CODE_SESSION_ID,
-      engine: readinessFromProbe(probe, MIN_ENGINE),
+      engine: readiness,
       cwdState,
       directive,
       instruction,
     })
-    if (plan.kind !== 'launch') return { text: plan.text }
+    if (plan.kind !== 'launch') return { text: installNote ? `${installNote}\n\n${plan.text}` : plan.text }
     const text = await executeLaunch(
-      makeSeams($),
+      seams,
       { projectDir: plan.projectDir, sessionId: env.CLAUDE_CODE_SESSION_ID as string, platform, env },
     )
     // The request is the typed instruction; the pane's idle cue depends on whether there is one.
@@ -445,8 +441,9 @@ export const register: Register = on => {
         request,
       )
     }, 0)
+    const launched = staleNow ? `${STALE_BANNER}\n\n${text}` : text
     return {
-      text: staleNow ? `${STALE_BANNER}\n\n${text}` : text,
+      text: installNote ? `${installNote}\n\n${launched}` : launched,
       // Empty request: nothing is driven this turn, so compose delivers the guidance on the person's next prompt.
       context: inlined ? [guidance] : undefined,
     }

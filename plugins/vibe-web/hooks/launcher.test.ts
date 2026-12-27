@@ -322,6 +322,68 @@ test('probe: an npm error json is a probe failure, not not-installed', () => {
   expect(r.guidance).not.toContain('not installed')
 })
 
+import { ensureEngineReady, npmInstallArgv } from './launcher'
+
+const LS_OK = JSON.stringify({ dependencies: { '@provengo/vibe-testing': { version: '0.4.0' } } })
+const LS_MISSING = JSON.stringify({ dependencies: {} })
+
+// A fake command runner that answers `npm ls` from a queue (last entry repeats) and `npm install` with a code.
+function fakeRun(opts: { ls: string[]; install?: { exitCode: number } | 'throw'; lsThrows?: boolean }) {
+  const calls: string[][] = []
+  let lsCall = 0
+  const run = async (argv: readonly string[]) => {
+    calls.push([...argv])
+    const joined = argv.join(' ')
+    if (joined.includes(' install ')) {
+      if (opts.install === 'throw') throw new Error('spawn failed')
+      return { exitCode: opts.install?.exitCode ?? 0, stdout: '', stderr: '' }
+    }
+    if (opts.lsThrows) throw new Error('npm not found')
+    const out = opts.ls[Math.min(lsCall, opts.ls.length - 1)] ?? '{}'
+    lsCall++
+    return { exitCode: 0, stdout: out, stderr: '' }
+  }
+  const installed = () => calls.some((c) => c.join(' ').includes(' install '))
+  return { run, calls, installed }
+}
+
+test('npmInstallArgv installs the latest engine globally, through cmd on Windows', () => {
+  expect(npmInstallArgv('linux')).toEqual(['npm', 'install', '-g', '@provengo/vibe-testing@latest'])
+  expect(npmInstallArgv('win32').slice(0, 3)).toEqual(['cmd', '/c', 'npm'])
+})
+
+test('ensureEngineReady: an engine that already meets the floor is left alone (no install)', async () => {
+  const f = fakeRun({ ls: [LS_OK] })
+  const r = await ensureEngineReady(f.run, { platform: 'linux', env: {}, min: '0.4.0' })
+  expect(r.readiness.ready).toBe(true)
+  expect(r.note).toBe('')
+  expect(f.installed()).toBe(false)
+})
+
+test('ensureEngineReady: a missing engine is installed, then reads as ready', async () => {
+  const f = fakeRun({ ls: [LS_MISSING, LS_OK], install: { exitCode: 0 } })
+  const r = await ensureEngineReady(f.run, { platform: 'linux', env: {}, min: '0.4.0' })
+  expect(f.installed()).toBe(true)
+  expect(r.readiness.ready).toBe(true)
+  expect(r.note).toContain('Installed')
+})
+
+test('ensureEngineReady: a failed install leaves it not ready with no note', async () => {
+  const f = fakeRun({ ls: [LS_MISSING], install: { exitCode: 1 } })
+  const r = await ensureEngineReady(f.run, { platform: 'linux', env: {}, min: '0.4.0' })
+  expect(f.installed()).toBe(true)
+  expect(r.readiness.ready).toBe(false)
+  expect(r.note).toBe('')
+})
+
+test('ensureEngineReady: when npm itself cannot run, no install is attempted', async () => {
+  const f = fakeRun({ ls: [], lsThrows: true })
+  const r = await ensureEngineReady(f.run, { platform: 'linux', env: {}, min: '0.4.0' })
+  expect(f.installed()).toBe(false)
+  expect(r.readiness.ready).toBe(false)
+  expect(r.note).toBe('')
+})
+
 test('a launch clears stale guidance first', async () => {
   const x = seams({ guidance: 'fail' })
   await executeLaunch(x.s, args)
