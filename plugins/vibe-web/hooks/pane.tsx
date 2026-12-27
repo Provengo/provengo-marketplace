@@ -21,6 +21,9 @@ const HEADERS = {
 } as const
 
 export function suiteAttention(s: PaneSuite): 'working' | 'your-turn' | 'idle' {
+  // The engine decides this now (autopilot- and diagnosing-aware); trust it when present.
+  if (s.attention) return s.attention
+  // Fallback for an older engine that sends no attention: derive from status (not autopilot-aware).
   if (s.status === 'waiting-user' || s.status === 'waiting-approval' || s.status === 'alert' || s.testsOutdated === true) return 'your-turn'
   if (s.status === 'queued' || s.status === 'working' || s.status === 'running') return 'working'
   return 'idle'

@@ -9,6 +9,9 @@ export interface PaneSuite {
   stage?: string
   activity?: string
   testsOutdated?: boolean
+  // Whose turn this suite is, decided by the engine (autopilot- and diagnosing-aware). Optional so
+  // an older engine that does not send it still renders via the status fallback in suiteAttention.
+  attention?: 'working' | 'your-turn' | 'idle'
   latestRun?: { status: 'running' | 'done'; finished?: number; total?: number | null; summary?: string }
 }
 

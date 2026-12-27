@@ -410,6 +410,15 @@ test('suiteAttention: idle', () => {
   for (const status of ['ready', 'done']) expect(suiteAttention({ id: 's', title: 'T', status })).toBe('idle')
 })
 
+test('suiteAttention trusts the engine\'s attention when it is sent, over the status fallback', () => {
+  // An enrich gate the engine marked working (autopilot crossing it) must not read as your-turn.
+  expect(suiteAttention({ id: 's', title: 'T', status: 'waiting-user', attention: 'working' })).toBe('working')
+  // A diagnosing suite the engine marked working must not read as your-turn either.
+  expect(suiteAttention({ id: 's', title: 'T', status: 'alert', attention: 'working' })).toBe('working')
+  // And a genuine your-turn still comes through.
+  expect(suiteAttention({ id: 's', title: 'T', status: 'working', attention: 'your-turn' })).toBe('your-turn')
+})
+
 test('a your-turn suite leads the row with the marker and shows the reminder', async ($, on) => {
   const out = await shown($, on, { view: view({ suites: [{ id: 's1', title: 'T', status: 'waiting-user' } as any] }), connected: true })
   // The marker is its own node and leads the row (a trailing separator), not appended after the body.
