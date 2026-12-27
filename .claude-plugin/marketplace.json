@@ -1,11 +1,14 @@
 {
   "name": "provengo",
   "owner": { "name": "Provengo" },
+  "description": "Provengo's Claude Code plugins for website testing.",
   "plugins": [
     {
       "name": "vibe-web",
       "source": "./plugins/vibe-web",
-      "description": "Test a website by talking to Claude Code: scan it, then build and run test suites."
+      "description": "Test a website by talking to Claude Code: scan it, then build and run test suites.",
+      "category": "testing",
+      "tags": ["testing", "web-testing", "test-automation", "e2e", "qa"]
     }
   ]
 }

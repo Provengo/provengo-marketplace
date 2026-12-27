@@ -1,1 +1,16 @@
-{ "name": "vibe-web", "version": "0.1.0", "author": { "name": "Provengo" }, "icon": "./.claude-plugin/icon.png", "description": "Test a website by talking to Claude Code: scan it, then build and run test suites.", "hooks": "./hooks/hooks.json", "mcpServers": "./.mcp.json", "types": "./types/index.d.ts" }
+{
+  "name": "vibe-web",
+  "version": "0.1.0",
+  "description": "Test a website by talking to Claude Code: scan it, then build and run test suites.",
+  "author": { "name": "Provengo", "url": "https://provengo.tech" },
+  "homepage": "https://provengo.tech",
+  "repository": "https://github.com/Provengo/provengo-marketplace",
+  "keywords": ["testing", "web-testing", "test-automation", "end-to-end", "e2e", "qa", "provengo", "website-testing"],
+  "documentationUrl": "https://github.com/Provengo/provengo-marketplace/tree/main/plugins/vibe-web",
+  "supportUrl": "https://github.com/Provengo/provengo-marketplace/issues",
+  "termsOfServiceUrl": "https://downloads.provengo.tech/Terms-of-Use.pdf",
+  "icon": "./.claude-plugin/icon.png",
+  "hooks": "./hooks/hooks.json",
+  "mcpServers": "./.mcp.json",
+  "types": "./types/index.d.ts"
+}
