@@ -8,6 +8,7 @@ import { bashTouchesEngineOwned, isEngineAgentValue, isEngineOwnedPath } from '.
 import { cwdStateOf, ensureEngineReady, executeLaunch, executeRebind, needsReconnect, parseCommandArgs, planLaunch, reconnectPlan, shouldRebind, startAndBind, submitRequest, shouldBrief, BRIEF_INSTRUCTION } from './launcher'
 import type { LaunchSeams } from './launcher'
 import { registerBand } from './band'
+import { runUpdateCountdown } from './countdown'
 import { registerPane, STALE_BANNER } from './pane'
 import { probeTerms, startTermsPoll } from './terms'
 import { probeAttach, startStalePoll } from './stale'
@@ -135,8 +136,8 @@ function makeSeams($: CoreEngineInterface): LaunchSeams {
         return null
       }
     },
-    // TODO Task 5: replace with the pane countdown (timeout=install, Cancel=false)
-    decideUpdate: async () => true,
+    // A 5s pane/band countdown: resolves true (install) on timeout or any failure, false on Cancel.
+    decideUpdate: latest => runUpdateCountdown($, latest),
   }
 }
 

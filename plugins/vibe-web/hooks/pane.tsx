@@ -1,4 +1,5 @@
 import { atom, read, update } from 'claude-code'
+import { cancelUpdateCountdown } from './countdown'
 import type { On } from 'claude-code'
 import { answerNeed, canAnswerInline, CANT_REACH } from './answers'
 import type { AnswerAction } from './answers'
@@ -60,6 +61,9 @@ export function idleCue(s: { pageUrl?: string; termsAccepted?: boolean; launched
   if (s.stage === 'before-scan') return `Ready to scan — tell me what to look at, any logins, and whether to make test data first (it changes the site — use a test copy)${at ? `, or set it up${at}` : ''}.`
   return 'Ready. Tell me which site to test (paste its URL), then what to look at, any logins, and whether to create test data first (it changes the site — use a test copy).'
 }
+
+export const countdownLine = (c: { version: string; secondsLeft: number }): string =>
+  `Updating Vibe-testing to ${c.version} in ${c.secondsLeft}s - press Cancel to keep the current version.`
 
 export const STALE_BANNER = 'Vibe-testing was updated — fully quit and relaunch Claude Code to finish. /clear is not enough.'
 
@@ -189,6 +193,12 @@ export const registerPane = (on: On): void => {
         {engineStale === true && (
           <Box borderStyle="round" borderColor="warning" paddingX={1}>
             <Text bold color="warning">{STALE_BANNER}</Text>
+          </Box>
+        )}
+        {state.updateCountdown && (
+          <Box flexDirection="column" borderStyle="round" borderColor="warning" paddingX={1}>
+            <Text bold color="warning" wrap="wrap">{countdownLine(state.updateCountdown)}</Text>
+            <Button key="countdown:cancel" onPress={() => cancelUpdateCountdown()}>Cancel</Button>
           </Box>
         )}
         {view.update && updateNote(view.update)}

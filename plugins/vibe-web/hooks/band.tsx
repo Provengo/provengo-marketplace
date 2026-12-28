@@ -5,6 +5,8 @@ import type { AnswerAction } from './answers'
 import { UNBOUND_VIEW } from './paneState'
 import type { PaneNeed, PaneState } from './paneState'
 import { sendWatchCommand } from './watch'
+import { cancelUpdateCountdown } from './countdown'
+import { countdownLine } from './pane'
 
 // The plugin validator only accepts an atom defined in the same file that reads it, so this
 // repeats paneState.ts's paneAtom exactly (same address, shape and initial value).
@@ -65,7 +67,8 @@ export const registerBand = (on: On): void => {
     // The pane is drawn: it already carries the needs (and everything else), so the band stays quiet
     // rather than repeat the same cards above the prompt.
     if (panePlaced) return next(e)
-    if (needs.length === 0 && !drawWarn && !drawSiteBugs && !drawReconnect) return next(e)
+    const countdown = state.updateCountdown ?? null
+    if (needs.length === 0 && !drawWarn && !drawSiteBugs && !drawReconnect && !countdown) return next(e)
 
     const { Box, Button, Text, Link } = $.ui.resolve(e)
     const answer = (need: PaneNeed, action: AnswerAction) =>
@@ -100,6 +103,12 @@ export const registerBand = (on: On): void => {
     const header = HEADERS[state.view.attach.mode] ?? 'Vibe-testing'
     return (
       <Box flexDirection="column">
+        {countdown && (
+          <Box flexDirection="column" borderStyle="round" borderColor="warning" paddingX={1}>
+            <Text bold color="warning" wrap="wrap">{countdownLine(countdown)}</Text>
+            <Button key="countdown:cancel" onPress={() => cancelUpdateCountdown()}>Cancel</Button>
+          </Box>
+        )}
         {drawHeader && <Text bold>{header}</Text>}
         {drawHeader && state.pageUrl && <Text bold color="claude" wrap="truncate-end">{`Open the page: ${state.pageUrl}`}</Text>}
         {showPaneLike && warn && (

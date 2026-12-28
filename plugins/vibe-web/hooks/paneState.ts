@@ -87,6 +87,8 @@ export interface PaneState {
   everConnected?: boolean
   // Where the "Restart to update" confirmation stands; absent until the person presses it.
   updateRestart?: { phase: 'restarting'; since?: number } | { phase: 'agents-active'; count: number }
+  // A cancellable countdown before the engine installs a newer version at start; absent when none is running.
+  updateCountdown?: { version: string; secondsLeft: number }
 }
 
 // What the pane shows before a project is bound.
