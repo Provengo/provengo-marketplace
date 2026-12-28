@@ -148,3 +148,17 @@ test('unwrapGuidance: unwraps the { guidance } envelope, else returns the body',
   expect(unwrapGuidance('{"guidance":123}')).toBe('{"guidance":123}')
   expect(unwrapGuidance('')).toBe('')
 })
+
+import { parseCheckUpdate } from './lib'
+
+test('parseCheckUpdate: valid JSON is parsed', () => {
+  expect(parseCheckUpdate('{"updatable":true,"latest":"1.2.3","installed":"1.0.0"}')).toEqual({ updatable: true, latest: '1.2.3' })
+  expect(parseCheckUpdate('{"updatable":false,"latest":null,"installed":"1.0.0"}')).toEqual({ updatable: false, latest: null })
+})
+
+test('parseCheckUpdate: empty, non-JSON or missing fields are unknown', () => {
+  expect(parseCheckUpdate('')).toBeNull()
+  expect(parseCheckUpdate('not json')).toBeNull()
+  expect(parseCheckUpdate('{"latest":"1.2.3"}')).toBeNull()
+  expect(parseCheckUpdate('{"updatable":"yes","latest":"1"}')).toBeNull()
+})

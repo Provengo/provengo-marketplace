@@ -1,6 +1,6 @@
 import type { CoreEngineInterface, Register } from 'claude-code'
 import { atom, read } from 'claude-code'
-import { hostArgv, isEngineStale, pageUrl, postEngineControl, probeHealth, readDiscovery, readRestarting, unwrapGuidance } from './lib'
+import { hostArgv, parseCheckUpdate, isEngineStale, pageUrl, postEngineControl, probeHealth, readDiscovery, readRestarting, unwrapGuidance } from './lib'
 import { parseStopArgs, parseStopCount, stopMessage } from './stop'
 import { isMainTurn, isPluginOrigin, mirrorPost } from './mirror'
 
@@ -113,6 +113,9 @@ async function postMirror(
 
 // The engine seams, identical for /pvg-vibe-web (executeLaunch) and session.start (executeRebind).
 // fetchGuidance unwraps the engine's { guidance } envelope so clean markdown is stored, not a JSON blob.
+const platformOf = (): string =>
+  (globalThis as { process?: { platform?: string } }).process?.platform ?? 'linux'
+
 function makeSeams($: CoreEngineInterface): LaunchSeams {
   return {
     run: (argv, runEnv) => $.process.run(argv, runEnv ? { env: runEnv } : undefined),
@@ -124,6 +127,16 @@ function makeSeams($: CoreEngineInterface): LaunchSeams {
     storeGuidance: async g => {
       await $.state.set(GUIDANCE, g)
     },
+    checkUpdate: async runEnv => {
+      try {
+        const r = await $.process.run(hostArgv(platformOf(), ['vibe-engine', 'check-update']), runEnv ? { env: runEnv } : undefined)
+        return r.exitCode === 0 ? parseCheckUpdate(r.stdout) : null
+      } catch {
+        return null
+      }
+    },
+    // TODO Task 5: replace with the pane countdown (timeout=install, Cancel=false)
+    decideUpdate: async () => true,
   }
 }
 

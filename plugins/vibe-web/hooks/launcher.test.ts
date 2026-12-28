@@ -95,16 +95,23 @@ test('ready with a session launches in the cwd', () => {
 })
 
 function seams(
-  over: { guidance?: 'ok' | 'fail' | 'throw'; bindCode?: number; reject?: 'start' | 'bind' | 'clear' | '/c' } = {},
+  over: { update?: { updatable: boolean; latest: string | null } | null; install?: boolean; guidance?: 'ok' | 'fail' | 'throw'; bindCode?: number; reject?: 'start' | 'bind' | 'clear' | '/c' } = {},
 ) {
   const calls: string[] = []
   const argvs: string[][] = []
   const stored: string[] = []
+  const decided: string[] = []
   return {
+    decided,
     calls,
     argvs,
     stored,
     s: {
+      checkUpdate: async () => (over.update === undefined ? null : over.update),
+      decideUpdate: async (latest: string) => {
+        decided.push(latest)
+        return over.install ?? true
+      },
       run: async (argv: readonly string[]) => {
         argvs.push([...argv])
         // label by the engine verb; strip the cmd /c wrapper only when it fronts vibe-engine
@@ -468,6 +475,8 @@ const mkSeams = (o: { run?: () => Promise<{ exitCode: number; stdout: string; st
       return o.g ? o.g() : { ok: true, status: 200, text: 'RULES' }
     },
     storeGuidance: async (t: string) => { calls.stored.push(t) },
+    checkUpdate: async () => null,
+    decideUpdate: async () => true,
   }
   return { seams, calls }
 }
@@ -522,4 +531,36 @@ test('shouldBrief: a waiting item is worth briefing at any stage', () => {
 test('BRIEF_INSTRUCTION reads as a short status ask', () => {
   expect(BRIEF_INSTRUCTION).toMatch(/status|briefing/i)
   expect(BRIEF_INSTRUCTION.length).toBeLessThan(300)
+})
+
+test('startAndBind: unknown update state passes neither flag and never asks', async () => {
+  const x = seams({ update: null })
+  await startAndBind(x.s, args)
+  const start = x.argvs[0]
+  expect(start).not.toContain('--no-self-update')
+  expect(start).not.toContain('--update-no-prompt')
+  expect(x.decided).toEqual([])
+})
+
+test('startAndBind: not updatable passes --no-self-update and never asks', async () => {
+  const x = seams({ update: { updatable: false, latest: null } })
+  await startAndBind(x.s, args)
+  expect(x.argvs[0]).toContain('--no-self-update')
+  expect(x.decided).toEqual([])
+})
+
+test('startAndBind: updatable + install passes --update-no-prompt', async () => {
+  const x = seams({ update: { updatable: true, latest: '1.2.3' }, install: true })
+  await startAndBind(x.s, args)
+  expect(x.argvs[0]).toContain('--update-no-prompt')
+  expect(x.argvs[0]).not.toContain('--no-self-update')
+  expect(x.decided).toEqual(['1.2.3'])
+})
+
+test('startAndBind: updatable + cancel passes --no-self-update', async () => {
+  const x = seams({ update: { updatable: true, latest: '1.2.3' }, install: false })
+  await startAndBind(x.s, args)
+  expect(x.argvs[0]).toContain('--no-self-update')
+  expect(x.argvs[0]).not.toContain('--update-no-prompt')
+  expect(x.decided).toEqual(['1.2.3'])
 })

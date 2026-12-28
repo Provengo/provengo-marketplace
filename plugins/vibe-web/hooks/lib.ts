@@ -212,3 +212,16 @@ export function unwrapGuidance(body: string): string {
   }
   return body
 }
+
+// Parses the engine's `check-update` JSON `{updatable, latest, installed}`. null = unknown
+// (empty, non-JSON, or fields missing), so the caller degrades gracefully.
+export function parseCheckUpdate(stdout: string): { updatable: boolean; latest: string | null } | null {
+  try {
+    const j = JSON.parse(stdout) as { updatable?: unknown; latest?: unknown } | null
+    if (!j || typeof j.updatable !== 'boolean') return null
+    if (j.latest !== null && typeof j.latest !== 'string') return null
+    return { updatable: j.updatable, latest: j.latest }
+  } catch {
+    return null
+  }
+}

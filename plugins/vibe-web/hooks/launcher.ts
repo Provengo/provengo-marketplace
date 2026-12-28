@@ -89,6 +89,10 @@ export type LaunchSeams = {
     token: string,
   ) => Promise<{ ok: boolean; status: number; text: string }>
   storeGuidance: (text: string) => Promise<void>
+  // null = unknown (old engine / error). updatable:true means a newer engine can be installed at start.
+  checkUpdate: (env?: Record<string, string>) => Promise<{ updatable: boolean; latest: string | null } | null>
+  // true = install the update, false = keep the current engine.
+  decideUpdate: (latest: string) => Promise<boolean>
 }
 
 const fail = (what: string, r: { stderr: string }) =>
@@ -117,12 +121,25 @@ export async function startAndBind(
   } catch {
     // best-effort: a failed clear must not abort the launch
   }
+  // Decide the engine's self-update flag up front: unknown -> neither (an old engine self-updates
+  // silently); not updatable or cancelled -> keep current; install -> install without the engine's own countdown.
+  let updateFlag: string[] = []
+  try {
+    const u = await seams.checkUpdate(env)
+    if (u) {
+      const install = u.updatable && (await seams.decideUpdate(u.latest ?? ''))
+      updateFlag = [install ? '--update-no-prompt' : '--no-self-update']
+    }
+  } catch {
+    updateFlag = []
+  }
   // A spawn rejection (command cannot start) lands on the same plain message as a non-zero exit.
   let started: { exitCode: number; stdout: string; stderr: string }
   try {
     started = await seams.run(
       hostArgv(platform, [
         'vibe-engine', 'start', '--detach', '--no-open', '--idle', String(IDLE_GRACE_MS), '--project', projectDir,
+        ...updateFlag,
       ]),
       env,
     )
