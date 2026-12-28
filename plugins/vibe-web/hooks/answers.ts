@@ -21,6 +21,30 @@ export function canAnswerInline(need: PaneNeed): boolean {
 
 export const CANT_REACH = "Can't reach Vibe-testing right now."
 
+// The message "Answer in chat" enters for the person: the assistant then shows the question here.
+export function askInChatText(need: PaneNeed): string {
+  const which = need.kind === 'alert' ? `the Vibe-testing alert ${need.id}` : 'the Vibe-testing step that is waiting for me'
+  return `I want to answer ${which}: "${need.label}". Show me what it asks and my choices here in the chat, then wait for my answer.`
+}
+
+// Opens the app's page in the browser, through the engine: outside a terminal only https links are
+// clickable, and the page is a local http address.
+export async function openPage(
+  path: string | undefined,
+  io: { connected: boolean; send(cmd: object): Promise<void>; toast(text: string): Promise<unknown> | void },
+): Promise<void> {
+  try {
+    if (io.connected) return await io.send(path === undefined ? { cmd: 'open-page' } : { cmd: 'open-page', path })
+    await io.toast(CANT_REACH)
+  } catch {
+    try {
+      await io.toast(CANT_REACH)
+    } catch {
+      // Nothing more to do.
+    }
+  }
+}
+
 // The press handler, with its send and toast passed in. Never throws. When the link is down
 // nothing is sent and the need stays where it is.
 export async function answerNeed(

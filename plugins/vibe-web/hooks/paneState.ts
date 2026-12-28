@@ -25,6 +25,11 @@ export interface PaneNeed {
   label: string
   chatId?: string
   cardId?: string
+  // For an alert: the presses the engine takes, with their words, and whether it is answered in
+  // words. Optional: engines before 0.5.1 send none, and the old fixed pair is drawn.
+  answers?: { retry?: string; dismiss?: string; chat: boolean }
+  // What the alert asks or found, one line.
+  detail?: string
 }
 
 export interface AttachView {

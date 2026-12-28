@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import { cancelUpdateCountdown } from './countdown'
 import type { On } from 'claude-code'
-import { answerNeed, canAnswerInline, CANT_REACH } from './answers'
+import { answerNeed, askInChatText, canAnswerInline, CANT_REACH, openPage } from './answers'
 import type { AnswerAction } from './answers'
 import { postEngineControl } from './lib'
 import { UNBOUND_VIEW } from './paneState'
@@ -102,6 +102,10 @@ export const registerPane = (on: On): void => {
 
     const answer = (need: PaneNeed, action: AnswerAction) =>
       answerNeed(need, action, { connected, send: sendWatchCommand, toast: t => $.ui.toast(t) })
+    const openInBrowser = (path?: string) =>
+      void openPage(path, { connected, send: sendWatchCommand, toast: t => $.ui.toast(t) })
+    const askInChat = (need: PaneNeed) =>
+      void $.prompt.submit({ text: askInChatText(need) }).catch(() => $.ui.toast('Type your answer in the chat.')).catch(() => undefined)
     // "Restart to update": one engine-control call for every engine on this machine. Without force the
     // engine refuses while agents are working, and the pane then asks before ending that work.
     const restartForUpdate = async (force: boolean): Promise<void> => {
@@ -163,7 +167,17 @@ export const registerPane = (on: On): void => {
       )
     }
     const buttons = (n: PaneNeed) => {
-      if (!canAnswerInline(n)) return <Text dimColor>Answer in chat, or open the page</Text>
+      if (!canAnswerInline(n)) return <Button key={`${n.id}:chat`} onPress={() => askInChat(n)}>Answer in chat</Button>
+      if (n.kind === 'alert' && n.answers) {
+        const { retry, dismiss, chat } = n.answers
+        return (
+          <Box>
+            {retry !== undefined && <Button key={`${n.id}:retry`} onPress={() => void answer(n, 'retry')}>{retry}</Button>}
+            {chat && <Button key={`${n.id}:chat`} onPress={() => askInChat(n)}>Answer in chat</Button>}
+            {dismiss !== undefined && <Button key={`${n.id}:dismiss`} onPress={() => void answer(n, 'dismiss')}>{dismiss}</Button>}
+          </Box>
+        )
+      }
       if (n.kind === 'card') {
         return (
           <Box>
@@ -192,7 +206,12 @@ export const registerPane = (on: On): void => {
       <Box flexDirection="column">
         <Text bold>{HEADERS[view.attach.mode] ?? 'Vibe-testing'}</Text>
         {view.autopilot === true && <Text dimColor>Autopilot on</Text>}
-        {connected && pageUrl && <Text bold color="claude">{`Open the page: ${pageUrl}`}</Text>}
+        {connected && pageUrl && (
+          <Box>
+            <Button key="page:open" onPress={() => openInBrowser()}>Open the page</Button>
+            <Text dimColor>{` ${pageUrl}`}</Text>
+          </Box>
+        )}
         {engineStale === true && (
           <Box borderStyle="round" borderColor="warning" paddingX={1}>
             <Text bold color="warning">{STALE_BANNER}</Text>
@@ -212,8 +231,9 @@ export const registerPane = (on: On): void => {
           </Box>
         )}
         {siteBugs > 0 && (
-          <Box borderStyle="round" borderColor="error" paddingX={1}>
-            <Text bold color="error">There are known site bugs — ask me about them, or {pageUrl ? <Link href={`${pageUrl}/site-bugs`}>open the page</Link> : 'open the page'}.</Text>
+          <Box flexDirection="column" borderStyle="round" borderColor="error" paddingX={1}>
+            <Text bold color="error">There are known site bugs — ask me about them, or {pageUrl && e.surface === 'terminal' ? <Link href={`${pageUrl}/site-bugs`}>open the page</Link> : 'open the page'}.</Text>
+            {connected && pageUrl && e.surface !== 'terminal' && <Button key="page:site-bugs" onPress={() => openInBrowser('/site-bugs')}>Open the site bugs</Button>}
           </Box>
         )}
         {!connected && !isEmpty && <Text dimColor>Connecting…</Text>}
@@ -236,6 +256,7 @@ export const registerPane = (on: On): void => {
         {needs.map(n => (
           <Box key={n.id} flexDirection="column">
             <Text wrap="wrap">{n.label}</Text>
+            {n.detail !== undefined && <Text dimColor wrap="wrap">{n.detail}</Text>}
             {buttons(n)}
           </Box>
         ))}

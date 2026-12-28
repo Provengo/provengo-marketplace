@@ -43,11 +43,58 @@ test('an approval need shows its label', async ($, on) => {
   expect(out).toContain('Approve the login plan')
 })
 
-test('a data need shows the answer-in-chat fallback', async ($, on) => {
+const buttonsOf = async ($: any, on: any, state: PaneState, surface = 'desktop'): Promise<string[]> => {
+  on('state.get', () => ({ value: { value: { shape: 'pane-v2', value: state }, version: 1 } }))
+  on('session.cwd', () => ({ value: '' }))
+  const ui = await $.ui.mount({ ...PANE, surface })
+  const found = (await ui.findAll({ type: 'Button' })).map((b: { key?: string; text?: string }) => `${b.key} ${b.text}`)
+  await ui.unmount()
+  return found
+}
+
+test('a data need is answered in chat, by a button', async ($, on) => {
   const need = { id: 'd1', kind: 'data', suiteId: null, title: 'T', label: 'Approve the data plan' } as any
+  expect(await buttonsOf($, on, { view: view({ needsYou: [need] }), connected: true })).toEqual(['d1:chat Answer in chat'])
+})
+
+for (const surface of ['terminal', 'desktop'] as const) {
+  test(`an alert has only the buttons the engine takes, on ${surface}`, async ($, on) => {
+    const base = { kind: 'alert', suiteId: 's1', title: 'T', label: 'L' } as const
+    const needsYou = [
+      { ...base, id: 'q', answers: { retry: 'Restart', dismiss: 'Not now', chat: false } },
+      { ...base, id: 'w', answers: { chat: true }, detail: 'Which button pays?' },
+    ]
+    expect(await buttonsOf($, on, { view: view({ needsYou }), connected: true, pageUrl: 'http://127.0.0.1:4517' }, surface)).toEqual([
+      'page:open Open the page', 'q:retry Restart', 'q:dismiss Not now', 'w:chat Answer in chat',
+    ])
+  })
+}
+
+test('an alert shows what it asks, and never sends the person to the page to reply', async ($, on) => {
+  const need = { id: 'w', kind: 'alert', suiteId: 's1', title: 'T', label: 'L', answers: { chat: true }, detail: 'Which button pays?' } as const
   const out = await shown($, on, { view: view({ needsYou: [need] }), connected: true })
-  expect(out).toContain('Answer in chat, or open the page')
+  expect(out).toContain('Which button pays?')
   expect(out).not.toContain('Open in the page to reply')
+})
+
+test('pressing Answer in chat enters a message about that alert', async ($, on) => {
+  const need = { id: 'w7', kind: 'alert', suiteId: 's1', title: 'T', label: 'Search needs your answer', answers: { chat: true } } as const
+  on('state.get', () => ({ value: { value: { shape: 'pane-v2', value: { view: view({ needsYou: [need] }), connected: true } }, version: 1 } }))
+  const typed: string[] = []
+  on('prompt.submit', (_: unknown, e: { text: string }) => {
+    typed.push(e.text)
+    return { drop: 'test' } as any
+  })
+  const ui = await $.ui.mount(PANE)
+  await ui.press({ key: 'w7:chat' })
+  await ui.unmount()
+  expect(typed.length).toBe(1)
+  expect(typed[0]).toContain('w7')
+})
+
+test('off the terminal, where local links are not clickable, site bugs open with a button', async ($, on) => {
+  const state = { view: view({ siteBugs: 2 }), connected: true, pageUrl: 'http://127.0.0.1:4517' }
+  expect(await buttonsOf($, on, state)).toEqual(['page:open Open the page', 'page:site-bugs Open the site bugs'])
 })
 test('a terminal pane hints the focus chord when a button is present', async ($, on) => {
   const need = { id: 'n1', kind: 'approval', suiteId: 's1', title: 'T', label: 'Approve the login plan' } as const
@@ -305,10 +352,10 @@ test('engine marker present wins over everConnected: reconnect line, not the res
   expect(out).not.toContain('Engine stopped')
 })
 
-test('a connected pane with a url always shows the page link, even with needs and suites', async ($, on) => {
+test('a connected pane with a url always shows the page address, even with needs and suites', async ($, on) => {
   const suite = { id: 's1', title: 'Checkout flow', status: 'running' } as const
   const out = await shown($, on, { view: view({ needsYou: [NEED], suites: [suite] }), connected: true, termsAccepted: true, pageUrl: 'http://127.0.0.1:4517' })
-  expect(out).toContain('Open the page: http://127.0.0.1:4517')
+  expect(out).toContain('http://127.0.0.1:4517')
   expect(out).toContain('Approve the login plan')
 })
 

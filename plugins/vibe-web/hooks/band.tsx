@@ -1,6 +1,6 @@
 import { atom, read } from 'claude-code'
 import type { On } from 'claude-code'
-import { answerNeed, canAnswerInline } from './answers'
+import { answerNeed, askInChatText, canAnswerInline, openPage } from './answers'
 import type { AnswerAction } from './answers'
 import { UNBOUND_VIEW } from './paneState'
 import type { PaneNeed, PaneState } from './paneState'
@@ -75,9 +75,23 @@ export const registerBand = (on: On): void => {
     const { Box, Button, Text, Link } = $.ui.resolve(e)
     const answer = (need: PaneNeed, action: AnswerAction) =>
       answerNeed(need, action, { connected: state.connected, send: sendWatchCommand, toast: t => $.ui.toast(t) })
+    const openInBrowser = (path?: string) =>
+      void openPage(path, { connected: state.connected, send: sendWatchCommand, toast: t => $.ui.toast(t) })
+    const askInChat = (need: PaneNeed) =>
+      void $.prompt.submit({ text: askInChatText(need) }).catch(() => $.ui.toast('Type your answer in the chat.')).catch(() => undefined)
     // Same per-kind buttons as the pane's.
     const buttons = (n: PaneNeed) => {
-      if (!canAnswerInline(n)) return <Text dimColor>Answer in chat, or open the page</Text>
+      if (!canAnswerInline(n)) return <Button key={`${n.id}:chat`} onPress={() => askInChat(n)}>Answer in chat</Button>
+      if (n.kind === 'alert' && n.answers) {
+        const { retry, dismiss, chat } = n.answers
+        return (
+          <Box>
+            {retry !== undefined && <Button key={`${n.id}:retry`} onPress={() => void answer(n, 'retry')}>{retry}</Button>}
+            {chat && <Button key={`${n.id}:chat`} onPress={() => askInChat(n)}>Answer in chat</Button>}
+            {dismiss !== undefined && <Button key={`${n.id}:dismiss`} onPress={() => void answer(n, 'dismiss')}>{dismiss}</Button>}
+          </Box>
+        )
+      }
       if (n.kind === 'card') {
         return (
           <Box>
@@ -112,7 +126,12 @@ export const registerBand = (on: On): void => {
           </Box>
         )}
         {drawHeader && <Text bold>{header}</Text>}
-        {drawHeader && state.pageUrl && <Text bold color="claude" wrap="truncate-end">{`Open the page: ${state.pageUrl}`}</Text>}
+        {drawHeader && state.pageUrl && (
+          <Box>
+            <Button key="page:open" onPress={() => openInBrowser()}>Open the page</Button>
+            <Text dimColor wrap="truncate-end">{` ${state.pageUrl}`}</Text>
+          </Box>
+        )}
         {showPaneLike && warn && (
           <Box flexDirection="column" borderStyle="round" borderColor="warning" paddingX={1}>
             <Text bold color="warning" wrap="truncate-end">{warn.detail}</Text>
@@ -120,8 +139,9 @@ export const registerBand = (on: On): void => {
           </Box>
         )}
         {drawSiteBugs && (
-          <Box borderStyle="round" borderColor="error" paddingX={1}>
-            <Text bold color="error">There are known site bugs — ask me about them, or {state.pageUrl ? <Link href={`${state.pageUrl}/site-bugs`}>open the page</Link> : 'open the page'}.</Text>
+          <Box flexDirection="column" borderStyle="round" borderColor="error" paddingX={1}>
+            <Text bold color="error">There are known site bugs — ask me about them, or {state.pageUrl && e.surface === 'terminal' ? <Link href={`${state.pageUrl}/site-bugs`}>open the page</Link> : 'open the page'}.</Text>
+            {state.connected && state.pageUrl && e.surface !== 'terminal' && <Button key="page:site-bugs" onPress={() => openInBrowser('/site-bugs')}>Open the site bugs</Button>}
           </Box>
         )}
         {drawReconnect && (

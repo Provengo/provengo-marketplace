@@ -1,3 +1,4 @@
+import { askInChatText, CANT_REACH, openPage } from './answers'
 import { expect, test } from 'claude-code/testing'
 import { answerCommand, answerNeed, canAnswerInline } from './answers'
 import type { PaneNeed } from './paneState'
@@ -59,3 +60,22 @@ test('answerNeed toasts when send rejects, and never throws', async () => {
   expect(toasts).toEqual(["Can't reach Vibe-testing right now."])
 })
 
+
+test('answer in chat names the alert and asks to see its choices', () => {
+  const text = askInChatText({ ...alert, label: 'Search needs your answer' })
+  expect(text).toContain(alert.id)
+  expect(text).toContain('Search needs your answer')
+  expect(text).toContain('wait for my answer')
+})
+
+test('openPage asks the engine to open the page, and says so when it cannot', async () => {
+  const sent: object[] = []
+  const toasts: string[] = []
+  const io = { send: async (c: object) => void sent.push(c), toast: async (t: string) => void toasts.push(t) }
+  await openPage(undefined, { ...io, connected: true })
+  await openPage('/site-bugs', { ...io, connected: true })
+  await openPage(undefined, { ...io, connected: false })
+  await openPage(undefined, { ...io, connected: true, send: async () => { throw new Error('x') } })
+  expect(sent).toEqual([{ cmd: 'open-page' }, { cmd: 'open-page', path: '/site-bugs' }])
+  expect(toasts).toEqual([CANT_REACH, CANT_REACH])
+})

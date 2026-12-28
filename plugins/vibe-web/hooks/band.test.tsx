@@ -112,15 +112,14 @@ test('pressing Yes on a card dispatches the same command the pane does', async (
   }
   expect(sent).toEqual([{ cmd: 'confirm', chatId: 'chat-k1', cardId: 'k1' }])
 })
-test('a need that cannot be answered inline shows the page hint and no button', async ($, on) => {
+test('a need that no press can answer has an answer-in-chat button', async ($, on) => {
   const odd = { id: 'x1', kind: 'text', suiteId: null, title: 'T', label: 'Free text needed' } as any
   const ui = await mountBand($, on, { view: view({ needsYou: [odd] }), connected: true })
   const out = await texts(ui)
   const buttons = await ui.findAll({ type: 'Button' })
   await ui.unmount()
   expect(out).toContain('Free text needed')
-  expect(out).toContain('Answer in chat, or open the page')
-  expect(buttons).toEqual([])
+  expect(buttons.map((b: { key?: string }) => b.key)).toEqual(['x1:chat'])
 })
 
 test('more than three needs show three plus a +2 more line', async ($, on) => {
@@ -199,7 +198,7 @@ test('on restart the connected band shows the driving header and page link above
   const out = await texts(ui)
   await ui.unmount()
   expect(out).toContain('Driving from Claude Code')
-  expect(out).toContain('Open the page: http://127.0.0.1:4517')
+  expect(out).toContain('http://127.0.0.1:4517')
   expect(out).toContain('Run check k1')
 })
 

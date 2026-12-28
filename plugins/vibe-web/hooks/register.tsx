@@ -18,7 +18,7 @@ import { UNBOUND_VIEW } from './paneState'
 import type { PaneNeed, PaneState, PaneView } from './paneState'
 
 // 0.4.0 is the first engine version shipping daemon lifecycle, mcp, watch, session binding and the mirror routes.
-const MIN_ENGINE = '0.5.0'
+const MIN_ENGINE = '0.5.1'
 
 const GUIDANCE = { plugin: 'vibe-web', key: 'guidance' } as const
 // The project folder /pvg-vibe-web bound this session to; the mirror posts only when it is set.
