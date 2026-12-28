@@ -386,7 +386,7 @@ export const register: Register = on => {
     const reply = await postEngineControl($, project, { op: 'stop', all, force })
     if (reply) {
       if (reply.ok) {
-        return { text: all ? 'Shutting down every Vibe-testing engine.' : stopMessage({ all, exitCode: 0, project, count: 1 }) }
+        return { text: all ? 'Shutting down every Vibe-testing engine.' : stopMessage({ all, exitCode: 0, project }) }
       }
       if (reply.reason === 'agents-active') return { text: stopMessage({ all, exitCode: 2, project }) }
       return { text: 'Could not shut down the backend.' }

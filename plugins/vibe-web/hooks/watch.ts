@@ -1,4 +1,4 @@
-import { atom, update } from 'claude-code'
+import { atom, read, update } from 'claude-code'
 import type { CoreEngineInterface } from 'claude-code'
 import { hostArgv } from './lib'
 import { UNBOUND_VIEW } from './paneState'
@@ -212,23 +212,34 @@ export function startWatch($: WatchDollar, opts: WatchOpts): WatchHandle {
     }, delay)
   }
 
+  const armRestartExpiry = (since: number): void => {
+    if (stopped) return
+    if (restartTimer !== undefined) clearT(restartTimer)
+    const delay = Math.max(0, RESTART_NOTE_MS - (now() - since))
+    restartTimer = setT(() => {
+      restartTimer = undefined
+      void update($, paneAtom, (s: PaneState) => {
+        const r = s.updateRestart
+        if (r?.phase !== 'restarting' || r.since !== since || !s.view.update) return s
+        const { updateRestart, ...rest } = s
+        return rest
+      }).catch(() => undefined)
+    }, delay)
+  }
+
   void launch()
 
-  return {
-    armRestartExpiry(since: number): void {
-      if (stopped) return
-      if (restartTimer !== undefined) clearT(restartTimer)
-      const delay = Math.max(0, RESTART_NOTE_MS - (now() - since))
-      restartTimer = setT(() => {
-        restartTimer = undefined
-        void update($, paneAtom, (s: PaneState) => {
-          const r = s.updateRestart
-          if (r?.phase !== 'restarting' || r.since !== since || !s.view.update) return s
-          const { updateRestart, ...rest } = s
-          return rest
-        }).catch(() => undefined)
-      }, delay)
+  // After a remount the pane may already be restarting: re-arm so the note still reverts on time.
+  void read($, paneAtom).then(
+    (s: PaneState) => {
+      const r = s.updateRestart
+      if (r?.phase === 'restarting' && r.since !== undefined && restartTimer === undefined) armRestartExpiry(r.since)
     },
+    () => undefined,
+  )
+
+  return {
+    armRestartExpiry,
     async send(cmd: object): Promise<void> {
       if (!token) throw new Error("Can't reach Vibe-testing right now.")
       await $.process.send({ token: token.token as never, text: JSON.stringify(cmd) + '\n' })

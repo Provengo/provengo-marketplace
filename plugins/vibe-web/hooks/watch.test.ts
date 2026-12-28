@@ -442,6 +442,31 @@ test('watch client: the restarting note expires on its own timer even when no ne
   h.stop()
   expect(t.pending.filter(x => x.live).length).toBe(0)
 })
+test('watch client: a remount while already restarting re-arms the expiry so the note still reverts', async ($, _on) => {
+  const host = fakeHost()
+  const t = timers()
+  const d = mkDollar($, host, 's')
+  let clock = 1_000_000
+  const since = clock - 30_000
+  await update(d, paneAtom, (s: PaneState) => ({ ...s, view: { ...s.view, update: { version: '0.5.0' } }, updateRestart: { phase: 'restarting' as const, since } }))
+  const h = startWatch(d, { onSubmit: () => {}, onError: () => {}, platform: 'linux', now: () => clock, setTimeout: t.setTimeout, clearTimeout: t.clearTimeout })
+  await settle()
+  const armed = t.pending.filter(x => x.live)
+  expect(armed.length).toBe(1)
+  expect(armed[0]!.ms).toBe(60_000)
+  clock += 61_000
+  t.fire() // no state message was delivered
+  await settle()
+  expect(((await read(d, paneAtom)) as PaneState).updateRestart).toBeUndefined()
+  // A remount that is stopped straight away leaves no live timer.
+  await update(d, paneAtom, (s: PaneState) => ({ ...s, updateRestart: { phase: 'restarting' as const, since: clock } }))
+  const h2 = startWatch(d, { onSubmit: () => {}, onError: () => {}, platform: 'linux', now: () => clock, setTimeout: t.setTimeout, clearTimeout: t.clearTimeout })
+  await settle()
+  expect(t.pending.filter(x => x.live).length).toBe(1)
+  h2.stop()
+  h.stop()
+  expect(t.pending.filter(x => x.live).length).toBe(0)
+})
 test('watch client: siteBugs is coerced to a safe count', async ($, _on) => {
   const host = fakeHost()
   const d = mkDollar($, host, 's')
