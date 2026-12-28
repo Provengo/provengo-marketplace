@@ -14,3 +14,7 @@ If you are in the terminal, write:
 ```
 /plugin install vibe-web@provengo
 ```
+
+## Use
+
+    /pvg-vibe-web
