@@ -116,6 +116,39 @@ test('non-wedging: if the timer cannot start, it still resolves true and clears 
   expect(f.current().updateCountdown).toBeUndefined()
 })
 
+test('backstop: a countdown whose clock never ticks is settled true by the ~6s real-time timer, which cleans up', async () => {
+  const g = globalThis as any
+  const realSet = g.setTimeout
+  const realClear = g.clearTimeout
+  const captured: { fn: () => void; ms: number }[] = []
+  const cleared: unknown[] = []
+  const handleId = { backstop: true }
+  try {
+    g.setTimeout = (fn: () => void, ms: number) => {
+      captured.push({ fn, ms })
+      return handleId
+    }
+    g.clearTimeout = (id: unknown) => void cleared.push(id)
+    const f = fake() // its clock.every registers a timer but the test never ticks it
+    const r = track(runUpdateCountdown(f.$, '0.5.0'))
+    await f.flush()
+    expect(captured.length).toBe(1)
+    expect(captured[0]!.ms).toBeGreaterThanOrEqual(5500)
+    expect(captured[0]!.ms).toBeLessThanOrEqual(7000)
+    expect(f.current().updateCountdown).toEqual({ version: '0.5.0', secondsLeft: 5 })
+    expect(r.v).toBeUndefined()
+    captured[0]!.fn() // the backstop fires
+    await f.flush()
+    expect(r.v).toBe(true)
+    expect(f.current().updateCountdown).toBeUndefined()
+    expect(f.liveTimers()).toBe(0)
+    expect(cleared).toContain(handleId)
+  } finally {
+    g.setTimeout = realSet
+    g.clearTimeout = realClear
+  }
+})
+
 test('the band draws the countdown and its Cancel press resolves the awaiting launch with false', async () => {
   const f = fake()
   const r = track(runUpdateCountdown(f.$, '0.5.0'))
