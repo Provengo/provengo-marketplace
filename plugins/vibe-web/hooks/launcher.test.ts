@@ -118,8 +118,8 @@ function seams(
       },
       run: async (argv: readonly string[]) => {
         argvs.push([...argv])
-        // label by the engine verb; strip the cmd /c wrapper only when it fronts vibe-engine
-        const eng = argv[0] === 'cmd' && argv[2] === 'vibe-engine' ? argv.slice(2) : argv
+        // label by the engine verb; strip the cmd /c wrapper only when it fronts provengo-vibe
+        const eng = argv[0] === 'cmd' && argv[2] === 'provengo-vibe' ? argv.slice(2) : argv
         calls.push(eng.slice(0, 2).join(' '))
         if (over.reject && eng[1] === over.reject) throw new Error('spawn ENOENT')
         const code = eng[1] === 'bind' ? (over.bindCode ?? 0) : 0
@@ -151,9 +151,9 @@ test('on win32 the engine start and bind run through cmd /c', async () => {
   const x = seams()
   await executeLaunch(x.s, args)
   expect(x.argvs[0]).toEqual([
-    'cmd', '/c', 'vibe-engine', 'start', '--detach', '--no-open', '--idle', '1500000', '--project', '/p',
+    'cmd', '/c', 'provengo-vibe', 'start', '--detach', '--no-open', '--idle', '1500000', '--project', '/p',
   ])
-  expect(x.argvs[1]).toEqual(['cmd', '/c', 'vibe-engine', 'bind', '--session', 's1', '--project', '/p'])
+  expect(x.argvs[1]).toEqual(['cmd', '/c', 'provengo-vibe', 'bind', '--session', 's1', '--project', '/p'])
 })
 
 test('the engine start passes --idle 1500000 so an abandoned plugin engine reaps', async () => {
@@ -167,29 +167,29 @@ test('the engine start passes --idle 1500000 so an abandoned plugin engine reaps
 test('off win32 the engine argv is not wrapped', async () => {
   const x = seams()
   await executeLaunch(x.s, { ...args, platform: 'linux' })
-  expect(x.argvs[0]?.[0]).toBe('vibe-engine')
-  expect(x.argvs[1]?.[0]).toBe('vibe-engine')
+  expect(x.argvs[0]?.[0]).toBe('provengo-vibe')
+  expect(x.argvs[1]?.[0]).toBe('provengo-vibe')
 })
 
 test('a start that rejects gives the plain could-not-start message, not a throw', async () => {
   const x = seams({ reject: 'start' })
   const text = await executeLaunch(x.s, args)
   expect(text).toContain('Vibe-testing could not start')
-  expect(x.calls).toEqual(['store', 'vibe-engine start'])
+  expect(x.calls).toEqual(['store', 'provengo-vibe start'])
 })
 
 test('a bind that rejects gives the plain could-not-connect message, not a throw', async () => {
   const x = seams({ reject: 'bind' })
   const text = await executeLaunch(x.s, args)
   expect(text).toContain('could not be connected')
-  expect(x.calls).toEqual(['store', 'vibe-engine start', 'read', 'vibe-engine bind'])
+  expect(x.calls).toEqual(['store', 'provengo-vibe start', 'read', 'provengo-vibe bind'])
 })
 
 test('a failing guidance clear does not abort the launch', async () => {
   const x = seams({ reject: 'clear' })
   const text = await executeLaunch(x.s, args)
   expect(text).toContain('Vibe-testing is running')
-  expect(x.calls[0]).toBe('vibe-engine start')
+  expect(x.calls[0]).toBe('provengo-vibe start')
 })
 
 test('launch order: clear, start, read, bind, fetch, store, open', async () => {
@@ -197,9 +197,9 @@ test('launch order: clear, start, read, bind, fetch, store, open', async () => {
   const text = await executeLaunch(x.s, args)
   expect(x.calls).toEqual([
     'store',
-    'vibe-engine start',
+    'provengo-vibe start',
     'read',
-    'vibe-engine bind',
+    'provengo-vibe bind',
     'fetch',
     'store',
     'cmd /c',
@@ -233,7 +233,7 @@ test('the output names the page URL when the page could not be opened', async ()
 test('a failed bind stops before guidance and opening', async () => {
   const x = seams({ bindCode: 1 })
   await executeLaunch(x.s, args)
-  expect(x.calls).toEqual(['store', 'vibe-engine start', 'read', 'vibe-engine bind'])
+  expect(x.calls).toEqual(['store', 'provengo-vibe start', 'read', 'provengo-vibe bind'])
 })
 
 test('startAndBind: starts and binds but never opens the browser, and returns the connection', async () => {
@@ -242,7 +242,7 @@ test('startAndBind: starts and binds but never opens the browser, and returns th
   expect(r.found).toEqual({ port: 4517, token: 't' })
   expect(r.guidanceNote).toBe('')
   // start -> read -> bind -> fetch -> store, with the clear first; crucially no 'cmd /c' open.
-  expect(x.calls).toEqual(['store', 'vibe-engine start', 'read', 'vibe-engine bind', 'fetch', 'store'])
+  expect(x.calls).toEqual(['store', 'provengo-vibe start', 'read', 'provengo-vibe bind', 'fetch', 'store'])
   expect(x.calls).not.toContain('cmd /c')
 })
 
@@ -251,7 +251,7 @@ test('startAndBind: a start failure returns found null with the could-not-start 
   const r = await startAndBind(x.s, args)
   expect(r.found).toBeNull()
   expect(r.error).toContain('Vibe-testing could not start')
-  expect(x.calls).toEqual(['store', 'vibe-engine start'])
+  expect(x.calls).toEqual(['store', 'provengo-vibe start'])
 })
 
 test('startAndBind: a guidance failure still binds, with a note and no throw', async () => {
@@ -488,7 +488,7 @@ const mkSeams = (o: { run?: () => Promise<{ exitCode: number; stdout: string; st
 test('executeRebind: binds, fetches guidance with token, stores it', async () => {
   const { seams, calls } = mkSeams({})
   await executeRebind(seams, rebindArgs)
-  expect(calls.run).toEqual([[['vibe-engine', 'bind', '--session', 's1', '--project', '/p'], { A: 'b' }]])
+  expect(calls.run).toEqual([[['provengo-vibe', 'bind', '--session', 's1', '--project', '/p'], { A: 'b' }]])
   expect(calls.guid).toEqual([['http://127.0.0.1:4517/api/session/guidance', 'tok']])
   expect(calls.stored).toEqual(['RULES'])
 })

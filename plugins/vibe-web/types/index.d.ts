@@ -5,7 +5,7 @@ declare module 'claude-code' {
       guidance: string
       // The project folder this session was bound to by /pvg-vibe-web; the mirror posts only when set.
       boundDir: string
-      // The live pane view streamed by `vibe-engine watch` (mirrors the engine's pane contract by shape).
+      // The live pane view streamed by `provengo-vibe watch` (mirrors the engine's pane contract by shape).
       pane: Shaped<{
         view: {
           suites: {

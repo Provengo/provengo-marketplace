@@ -132,7 +132,7 @@ test('watch client: spawns with hostArgv on win32 and the session id in env', as
   })
   await settle()
   expect(host.opens.length).toBe(1)
-  expect(host.opens[0]!.argv).toEqual(['cmd', '/c', 'vibe-engine', 'watch'])
+  expect(host.opens[0]!.argv).toEqual(['cmd', '/c', 'provengo-vibe', 'watch'])
   expect(host.opens[0]!.env).toEqual({ CLAUDE_CODE_SESSION_ID: 'sess-1' })
   h.stop()
 })

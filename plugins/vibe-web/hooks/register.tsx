@@ -18,7 +18,7 @@ import { UNBOUND_VIEW } from './paneState'
 import type { PaneNeed, PaneState, PaneView } from './paneState'
 
 // 0.4.0 is the first engine version shipping daemon lifecycle, mcp, watch, session binding and the mirror routes.
-const MIN_ENGINE = '0.5.1'
+const MIN_ENGINE = '0.5.2'
 
 const GUIDANCE = { plugin: 'vibe-web', key: 'guidance' } as const
 // The project folder /pvg-vibe-web bound this session to; the mirror posts only when it is set.
@@ -130,7 +130,7 @@ function makeSeams($: CoreEngineInterface): LaunchSeams {
     },
     checkUpdate: async runEnv => {
       try {
-        const r = await $.process.run(hostArgv(platformOf(), ['vibe-engine', 'check-update']), runEnv ? { env: runEnv } : undefined)
+        const r = await $.process.run(hostArgv(platformOf(), ['provengo-vibe', 'check-update']), runEnv ? { env: runEnv } : undefined)
         return r.exitCode === 0 ? parseCheckUpdate(r.stdout) : null
       } catch {
         return null
@@ -405,7 +405,7 @@ export const register: Register = on => {
       if (reply.reason === 'agents-active') return { text: stopMessage({ all, exitCode: 2, project }) }
       return { text: 'Could not shut down the backend.' }
     }
-    const argv = ['vibe-engine', 'stop', ...(all ? ['--all'] : ['--project', project]), ...(force ? ['--force'] : [])]
+    const argv = ['provengo-vibe', 'stop', ...(all ? ['--all'] : ['--project', project]), ...(force ? ['--force'] : [])]
     try {
       const r = await $.process.run(hostArgv(platform, argv), { env })
       const count = parseStopCount(String(r.stdout ?? ''), all)

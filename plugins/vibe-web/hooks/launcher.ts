@@ -140,7 +140,7 @@ export async function startAndBind(
   try {
     started = await seams.run(
       hostArgv(platform, [
-        'vibe-engine', 'start', '--detach', '--no-open', '--idle', String(IDLE_GRACE_MS), '--project', projectDir,
+        'provengo-vibe', 'start', '--detach', '--no-open', '--idle', String(IDLE_GRACE_MS), '--project', projectDir,
         ...updateFlag,
       ]),
       env,
@@ -166,7 +166,7 @@ export async function startAndBind(
   let bound: { exitCode: number; stdout: string; stderr: string }
   try {
     bound = await seams.run(
-      hostArgv(platform, ['vibe-engine', 'bind', '--session', sessionId, '--project', projectDir]),
+      hostArgv(platform, ['provengo-vibe', 'bind', '--session', sessionId, '--project', projectDir]),
       env,
     )
   } catch {
@@ -350,7 +350,7 @@ export async function executeRebind(
 ): Promise<void> {
   try {
     await seams.run(
-      hostArgv(args.platform, ['vibe-engine', 'bind', '--session', args.sessionId, '--project', args.projectDir]),
+      hostArgv(args.platform, ['provengo-vibe', 'bind', '--session', args.sessionId, '--project', args.projectDir]),
       args.env,
     )
     const g = await seams.fetchGuidance(`${pageUrl(args.found.port)}/api/session/guidance`, args.found.token)

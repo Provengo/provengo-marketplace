@@ -316,10 +316,10 @@ test('/pvg-vibe-stop reports agents-active with the same copy as the CLI refusal
   expect(runs).toEqual([])
 })
 
-test('/pvg-vibe-stop falls back to the vibe-engine stop CLI when the engine is unreachable, and reports via stopMessage', async ($, on) => {
+test('/pvg-vibe-stop falls back to the provengo-vibe stop CLI when the engine is unreachable, and reports via stopMessage', async ($, on) => {
   const { result, runs } = await driveStop($, on, '--force', 'down')
   expect(runs.length).toBe(1)
-  expect(runs[0]!.join(' ')).toContain('vibe-engine stop --project /proj --force')
+  expect(runs[0]!.join(' ')).toContain('provengo-vibe stop --project /proj --force')
   expect(String(result.text)).toBe('Shut down the backend for /proj.')
 })
 

@@ -163,7 +163,7 @@ export function startWatch($: WatchDollar, opts: WatchOpts): WatchHandle {
         opts.platform ?? (globalThis as { process?: { platform?: string } }).process?.platform ?? 'linux'
       const sessionId = opts.sessionId ?? (await $.env.get('CLAUDE_CODE_SESSION_ID'))
       const env: Record<string, string> = sessionId ? { CLAUDE_CODE_SESSION_ID: sessionId } : {}
-      child = (await $.process.open({ argv: hostArgv(platform, ['vibe-engine', 'watch']), env })) as { token: unknown }
+      child = (await $.process.open({ argv: hostArgv(platform, ['provengo-vibe', 'watch']), env })) as { token: unknown }
       if (stopped) {
         await $.process.close({ token: child.token as never }).catch(() => undefined)
         return

@@ -1,7 +1,7 @@
 {
   "mcpServers": {
     "vibe-web": {
-      "command": "vibe-engine",
+      "command": "provengo-vibe",
       "args": ["mcp"],
       "env": { "CLAUDE_CODE_SESSION_ID": "${CLAUDE_CODE_SESSION_ID}" }
     }

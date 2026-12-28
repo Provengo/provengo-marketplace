@@ -1,4 +1,4 @@
-// Pure planning for /pvg-vibe-stop: argument parsing and the reply copy for `vibe-engine stop`.
+// Pure planning for /pvg-vibe-stop: argument parsing and the reply copy for `provengo-vibe stop`.
 
 export function parseStopArgs(raw: string): { all: boolean; force: boolean } {
   const words = raw.split(/\s+/).filter(w => w !== '')
@@ -22,7 +22,7 @@ export function parseStopCount(stdout: string, all: boolean): number | undefined
 
 const NONE = 'No Vibe-testing backend is running.'
 
-// Exit codes from `vibe-engine stop`: 0 ok, 1 timeout, 2 some engine had work running.
+// Exit codes from `provengo-vibe stop`: 0 ok, 1 timeout, 2 some engine had work running.
 // `count` is how many engines the run actually stopped (the CLI reports it only on stdout);
 // when omitted, a zero exit is taken to mean something was stopped.
 export function stopMessage(input: { all: boolean; exitCode: number; project?: string; count?: number }): string {
