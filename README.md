@@ -3,14 +3,14 @@
 Claude Code plugins from Provengo.
 
 ## Install
+Open a new Claude Code session and write
+```
+/plugin marketplace add Provengo/provengo-marketplace
+```
 
-    /plugin marketplace add Provengo/provengo-marketplace
+If you are in Claude Desktop, click on "Add to this computer".
 
-## Plugins
-
-- `vibe-web` - test a website by talking to Claude Code. Install with:
+If you are in the terminal, write:
 ```
 /plugin install vibe-web@provengo
 ```
-
-Using the Claude desktop app? See [how to install and use vibe-web there](plugins/vibe-web/README.md#use-it-in-the-claude-desktop-app).
