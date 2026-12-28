@@ -7,6 +7,7 @@ import type { PaneNeed, PaneState } from './paneState'
 import { sendWatchCommand } from './watch'
 import { cancelUpdateCountdown } from './countdown'
 import { countdownLine } from './pane'
+import { paneShownOn } from './paneSurfaces'
 
 // The plugin validator only accepts an atom defined in the same file that reads it, so this
 // repeats paneState.ts's paneAtom exactly (same address, shape and initial value).
@@ -37,10 +38,11 @@ export const registerBand = (on: On): void => {
     // When a surface actually draws the pane it carries everything — header, page link, Provengo
     // banner, reconnect cue AND the pending needs with their buttons — so the band stays quiet, to
     // avoid showing the same cards twice. On a narrow phone the pane waits undrawn (isPlaced false),
-    // so the band carries the whole view itself.
+    // so the band carries the whole view itself. isPlaced is session-wide, so a desktop or phone
+    // following a terminal session is checked for itself (paneSurfaces.ts).
     let panePlaced = false
     try {
-      panePlaced = (await $.ui.panes()).some(p => p.id === 'vibe-web' && p.isPlaced)
+      panePlaced = paneShownOn(e.surface, (await $.ui.panes()).some(p => p.id === 'vibe-web' && p.isPlaced))
     } catch {
       panePlaced = false
     }

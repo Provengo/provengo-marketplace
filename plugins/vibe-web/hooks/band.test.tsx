@@ -221,7 +221,7 @@ test('when the pane is placed the band stays quiet entirely (the pane carries th
     view: view({ toolWarning: WARN, needsYou: [card('k1')], attach: { session: true, pane: true, mode: 'mirror' } }),
     connected: true,
     pageUrl: 'http://127.0.0.1:4517',
-  }, 'mobile')
+  }, 'terminal')
   const out = await texts(ui)
   await ui.unmount()
   // The pane shows the cards; the band must not repeat them above the prompt.
@@ -247,7 +247,7 @@ test('when the pane is not placed the band still carries the pane-like rows', as
 
 test('in the gap with the pane placed the band stays quiet (the pane shows the cue)', async ($, on) => {
   on('ui.panes', () => ({ value: [placed(true)] }))
-  const ui = await mountGapBand($, on, { cwd: '/proj', engineFile: true })
+  const ui = await mountGapBand($, on, { cwd: '/proj', engineFile: true, surface: 'terminal' })
   const out = await texts(ui)
   await ui.unmount()
   expect(out).not.toContain("Send any message and I'll reconnect")
@@ -261,4 +261,35 @@ test('renders on a mobile surface with Yes/No labels', async ($, on) => {
   expect(out).toContain('Run check k1')
   expect(buttons.length).toBe(2)
   expect(buttons.map((b: { text?: string }) => b.text)).toEqual(['Yes', 'No'])
+})
+
+for (const surface of ['desktop', 'mobile', 'vscode'] as const) {
+  test(`a pane placed in the terminal does not silence the band on ${surface}, which draws no pane`, async ($, on) => {
+    on('ui.panes', () => ({ value: [placed(true)] }))
+    const ui = await mountBand($, on, {
+      view: view({ needsYou: [card('k1')], attach: { session: true, pane: true, mode: 'mirror' } }),
+      connected: true,
+    }, surface)
+    const out = await texts(ui)
+    await ui.unmount()
+    expect(out).toContain('Driving from Claude Code')
+    expect(out).toContain('Run check k1')
+  })
+}
+
+test('once a desktop has drawn the pane, the band there stays quiet', async ($, on) => {
+  on('ui.panes', () => ({ value: [placed(true)] }))
+  on('state.get', () => ({ value: { value: { shape: 'pane-v2', value: { view: view({ needsYou: [card('k1')] }), connected: true } }, version: 1 } }))
+  const pane = await $.ui.mount({
+    plugin: 'vibe-web',
+    component: 'Pane',
+    requestId: 'vibe-web',
+    surface: 'desktop',
+    props: { title: 'Vibe-testing', isFocused: false, bodyColumns: 40, placement: 'dock', scroll: { offset: 0, bodyRows: 20 }, view: {} },
+  } as any)
+  const band = await $.ui.mount(bandFor('desktop') as any)
+  const out = await texts(band)
+  await band.unmount()
+  await pane.unmount()
+  expect(out).not.toContain('Run check k1')
 })

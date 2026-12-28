@@ -7,6 +7,7 @@ import { postEngineControl } from './lib'
 import { UNBOUND_VIEW } from './paneState'
 import type { PaneNeed, PaneStage, PaneState, PaneSuite } from './paneState'
 import { armRestartExpiry, sendWatchCommand } from './watch'
+import { notePaneDrawn } from './paneSurfaces'
 
 // The plugin validator only accepts an atom defined in the same file that reads it, so this
 // repeats paneState.ts's paneAtom exactly (same address, shape and initial value).
@@ -70,6 +71,8 @@ export const STALE_BANNER = 'Vibe-testing was updated — fully quit and relaunc
 export const registerPane = (on: On): void => {
   on('ui.render', { component: 'Pane', requestId: 'vibe-web' }, async ($, e) => {
     const { Box, Button, Text, Link } = $.ui.resolve(e)
+    // First draw on this surface: the band there may have drawn the same cards already, so redraw it.
+    if (notePaneDrawn(e.surface) && e.surface !== 'terminal') $.ui.invalidate('ui.render')
     // Widen to PaneState: the validator types the atom from its initial value, which lacks the optional facts.
     const state: PaneState = await read($, paneAtom)
     const { view, connected, pageUrl, termsAccepted, launchedWithRequest, engineStale, everConnected } = state

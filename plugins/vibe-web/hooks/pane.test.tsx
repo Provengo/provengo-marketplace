@@ -232,7 +232,7 @@ test('a stored pane-v1 value is declined after the shape bump and the initial vi
 async function shownInGap(
   $: any,
   on: any,
-  opts: { cwd: string; engineFile?: boolean; fsThrows?: boolean; paths?: string[] },
+  opts: { cwd: string; engineFile?: boolean; fsThrows?: boolean; paths?: string[]; surface?: 'terminal' },
 ): Promise<string> {
   on('state.get', () => ({ value: { value: { shape: 'pane-v2', value: { view: UNBOUND_VIEW, connected: false } }, version: 1 } }))
   on('session.cwd', () => ({ value: opts.cwd }))
@@ -241,7 +241,7 @@ async function shownInGap(
     if (opts.fsThrows) throw new Error('fs blew up')
     return { value: opts.engineFile ?? false }
   })
-  const ui = await $.ui.mount(PANE)
+  const ui = await $.ui.mount(opts.surface ? { ...PANE, surface: opts.surface } : PANE)
   const nodes = await ui.findAll({ type: 'Text' })
   await ui.unmount()
   return nodes.map((n: { text: string }) => n.text).join('\n')
@@ -249,7 +249,8 @@ async function shownInGap(
 
 test('the pre-connect gap with a live engine marker shows the loud reconnect line', async ($, on) => {
   const paths: string[] = []
-  const out = await shownInGap($, on, { cwd: '/proj', engineFile: true, paths })
+  // On the terminal: an app surface redraws once after its first pane draw, which probes again.
+  const out = await shownInGap($, on, { cwd: '/proj', engineFile: true, paths, surface: 'terminal' })
   expect(out).toContain("Send any message and I'll reconnect")
   expect(out).not.toContain('Open a project with /pvg-vibe-web.')
   // It probes the engine's own marker under the session folder (path is OS-normalized).
