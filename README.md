@@ -12,3 +12,5 @@ Claude Code plugins from Provengo.
 ```
 /plugin install vibe-web@provengo
 ```
+
+Using the Claude desktop app? See [how to install and use vibe-web there](plugins/vibe-web/README.md#use-it-in-the-claude-desktop-app).
