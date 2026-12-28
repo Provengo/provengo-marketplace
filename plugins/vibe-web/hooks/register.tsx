@@ -18,7 +18,7 @@ import { UNBOUND_VIEW } from './paneState'
 import type { PaneNeed, PaneState, PaneView } from './paneState'
 
 // 0.4.0 is the first engine version shipping daemon lifecycle, mcp, watch, session binding and the mirror routes.
-const MIN_ENGINE = '0.4.0'
+const MIN_ENGINE = '0.5.0'
 
 const GUIDANCE = { plugin: 'vibe-web', key: 'guidance' } as const
 // The project folder /pvg-vibe-web bound this session to; the mirror posts only when it is set.
@@ -136,7 +136,7 @@ function makeSeams($: CoreEngineInterface): LaunchSeams {
         return null
       }
     },
-    // A 5s pane/band countdown: resolves true (install) on timeout or any failure, false on Cancel.
+    // A 10s pane/band countdown: resolves true (install) on timeout or any failure, false on Cancel.
     decideUpdate: latest => runUpdateCountdown($, latest),
   }
 }

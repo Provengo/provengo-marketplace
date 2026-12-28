@@ -5,22 +5,23 @@ import { cancelUpdateCountdown, runUpdateCountdown } from './countdown'
 import { registerBand } from './band'
 
 // A fake $ with an in-memory store and a manual clock: `tick()` fires every live interval once.
-function fake(opts: { setThrows?: boolean; everyThrows?: boolean } = {}) {
+function fake(opts: { setThrows?: boolean; everyThrows?: boolean; setGate?: () => Promise<void> } = {}) {
   let entry: { value: unknown; version: number } = { value: { shape: 'pane-v2', value: { view: UNBOUND_VIEW, connected: false } }, version: 1 }
-  const timers: { fn: () => void; live: boolean }[] = []
+  const timers: { fn: () => void; live: boolean; ms: number }[] = []
   const $ = {
     state: {
       get: async () => entry,
       set: async (_ref: unknown, value: unknown) => {
         if (opts.setThrows) throw new Error('store down')
+        await opts.setGate?.()
         entry = { value, version: entry.version + 1 }
         return { isSet: true, version: entry.version }
       },
     },
     clock: {
-      every: (_ms: number, fn: () => void) => {
+      every: (ms: number, fn: () => void) => {
         if (opts.everyThrows) throw new Error('no timers')
-        const t = { fn, live: true }
+        const t = { fn, live: true, ms }
         timers.push(t)
         return { cancel: () => void (t.live = false) }
       },
@@ -37,7 +38,7 @@ function fake(opts: { setThrows?: boolean; everyThrows?: boolean } = {}) {
     for (const t of timers) if (t.live) t.fn()
     await flush()
   }
-  return { $, current, tick, flush, liveTimers: () => timers.filter(t => t.live).length, entry: () => entry }
+  return { $, current, tick, flush, timers, liveTimers: () => timers.filter(t => t.live).length, entry: () => entry }
 }
 
 // Track settlement without awaiting, so a test can assert "not yet".
@@ -47,15 +48,15 @@ function track(p: Promise<boolean>) {
   return r
 }
 
-test('the full 5s with no interaction resolves true (install) and clears the entry and timer', async () => {
+test('the full 10s with no interaction resolves true (install) and clears the entry and timer', async () => {
   const f = fake()
   const r = track(runUpdateCountdown(f.$, '0.5.0'))
   await f.flush()
-  expect(f.current().updateCountdown).toEqual({ version: '0.5.0', secondsLeft: 5 })
+  expect(f.current().updateCountdown).toEqual({ version: '0.5.0', secondsLeft: 10 })
   expect(f.liveTimers()).toBe(1)
   await f.tick()
-  expect(f.current().updateCountdown?.secondsLeft).toBe(4)
-  for (let i = 0; i < 3; i++) await f.tick()
+  expect(f.current().updateCountdown?.secondsLeft).toBe(9)
+  for (let i = 0; i < 8; i++) await f.tick()
   expect(r.v).toBeUndefined()
   expect(f.current().updateCountdown?.secondsLeft).toBe(1)
   await f.tick()
@@ -64,7 +65,7 @@ test('the full 5s with no interaction resolves true (install) and clears the ent
   expect(f.liveTimers()).toBe(0)
 })
 
-test('Cancel before 5s resolves false (keep current), clears the entry and stops the timer', async () => {
+test('Cancel before 10s resolves false (keep current), clears the entry and stops the timer', async () => {
   const f = fake()
   const r = track(runUpdateCountdown(f.$, '0.5.0'))
   await f.flush()
@@ -82,7 +83,7 @@ test('after resolution a late Cancel is a no-op and the result stays', async () 
   const f = fake()
   const r = track(runUpdateCountdown(f.$, '0.5.0'))
   await f.flush()
-  for (let i = 0; i < 5; i++) await f.tick()
+  for (let i = 0; i < 10; i++) await f.tick()
   expect(r.v).toBe(true)
   cancelUpdateCountdown()
   await f.flush()
@@ -116,7 +117,7 @@ test('non-wedging: if the timer cannot start, it still resolves true and clears 
   expect(f.current().updateCountdown).toBeUndefined()
 })
 
-test('backstop: a countdown whose clock never ticks is settled true by the ~6s real-time timer, which cleans up', async () => {
+test('backstop: a countdown whose clock never ticks is settled true by the ~11s real-time timer, which cleans up', async () => {
   const g = globalThis as any
   const realSet = g.setTimeout
   const realClear = g.clearTimeout
@@ -133,9 +134,9 @@ test('backstop: a countdown whose clock never ticks is settled true by the ~6s r
     const r = track(runUpdateCountdown(f.$, '0.5.0'))
     await f.flush()
     expect(captured.length).toBe(1)
-    expect(captured[0]!.ms).toBeGreaterThanOrEqual(5500)
-    expect(captured[0]!.ms).toBeLessThanOrEqual(7000)
-    expect(f.current().updateCountdown).toEqual({ version: '0.5.0', secondsLeft: 5 })
+    expect(captured[0]!.ms).toBeGreaterThanOrEqual(10500)
+    expect(captured[0]!.ms).toBeLessThanOrEqual(12000)
+    expect(f.current().updateCountdown).toEqual({ version: '0.5.0', secondsLeft: 10 })
     expect(r.v).toBeUndefined()
     captured[0]!.fn() // the backstop fires
     await f.flush()
@@ -171,7 +172,7 @@ test('the band draws the countdown and its Cancel press resolves the awaiting la
     return [node.label].flat().join('') === label ? node : undefined
   }
   const tree = await handler(hand, ev, () => 'NEXT')
-  expect(JSON.stringify(tree)).toContain('0.5.0 in 5s')
+  expect(JSON.stringify(tree)).toContain('0.5.0 in 10s')
   const cancel = find(tree, 'Cancel')
   expect(cancel).toBeDefined()
   expect(r.v).toBeUndefined()
@@ -180,6 +181,7 @@ test('the band draws the countdown and its Cancel press resolves the awaiting la
   expect(r.v).toBe(false)
   expect(f.current().updateCountdown).toBeUndefined()
 })
+
 test('the pane shows the countdown line and a Cancel button', async ($, on) => {
   const state: PaneState = { view: UNBOUND_VIEW, connected: true, updateCountdown: { version: '0.5.0', secondsLeft: 3 } }
   on('state.get', () => ({ value: { value: { shape: 'pane-v2', value: state }, version: 1 } }))
@@ -195,4 +197,57 @@ test('the pane shows the countdown line and a Cancel button', async ($, on) => {
   await ui.unmount()
   expect(out).toContain('0.5.0 in 3s')
   expect(keys).toContain('countdown:cancel')
+})
+
+test('a second launch during a countdown shares it: one Cancel settles both', async () => {
+  const f = fake()
+  const a = track(runUpdateCountdown(f.$, '0.5.0'))
+  await f.flush()
+  await f.tick()
+  const b = track(runUpdateCountdown(f.$, '0.5.0'))
+  await f.flush()
+  expect(f.liveTimers()).toBe(1)
+  expect(f.current().updateCountdown?.secondsLeft).toBe(9)
+  cancelUpdateCountdown()
+  await f.flush()
+  expect(a.v).toBe(false)
+  expect(b.v).toBe(false)
+  expect(f.current().updateCountdown).toBeUndefined()
+})
+
+test('a slow store cannot leave a stale entry behind after the countdown settles', async () => {
+  const gates: (() => void)[] = []
+  let slow = false
+  const f = fake({ setGate: () => (slow ? new Promise<void>(open => void gates.push(open)) : Promise.resolve()) })
+  const r = track(runUpdateCountdown(f.$, '0.5.0'))
+  await f.flush()
+  slow = true
+  await f.tick() // this write is held by the store
+  cancelUpdateCountdown()
+  await f.flush()
+  expect(r.v).toBe(false) // settling does not wait for the store
+  // Release the held writes newest first, the order that used to bring the old number back.
+  while (gates.length > 0) {
+    gates.pop()!()
+    await f.flush()
+  }
+  expect(f.current().updateCountdown).toBeUndefined()
+})
+
+test('without a global setTimeout the session clock is the backstop, even when the store hangs', async () => {
+  const g = globalThis as any
+  const realSet = g.setTimeout
+  try {
+    g.setTimeout = undefined
+    const f = fake({ setGate: () => new Promise<void>(() => undefined) })
+    const r = track(runUpdateCountdown(f.$, '0.5.0'))
+    await f.flush()
+    expect(f.timers.map(t => t.ms)).toEqual([11000])
+    expect(r.v).toBeUndefined()
+    await f.tick()
+    expect(r.v).toBe(true)
+    expect(f.liveTimers()).toBe(0)
+  } finally {
+    g.setTimeout = realSet
+  }
 })
