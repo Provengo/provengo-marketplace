@@ -1,6 +1,6 @@
 import type { CoreEngineInterface, Register } from 'claude-code'
 import { atom, read } from 'claude-code'
-import { hostArgv, parseCheckUpdate, isEngineStale, pageUrl, postEngineControl, probeHealth, readDiscovery, readRestarting, unwrapGuidance } from './lib'
+import { hostArgv, isEngineStale, pageUrl, parseCheckUpdate, postEngineControl, probeHealth, readDiscovery, readRestarting, unwrapGuidance } from './lib'
 import { parseStopArgs, parseStopCount, stopMessage } from './stop'
 import { isMainTurn, isPluginOrigin, mirrorPost } from './mirror'
 

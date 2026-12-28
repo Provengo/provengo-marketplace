@@ -121,8 +121,10 @@ export async function startAndBind(
   } catch {
     // best-effort: a failed clear must not abort the launch
   }
-  // Decide the engine's self-update flag up front: unknown -> neither (an old engine self-updates
-  // silently); not updatable or cancelled -> keep current; install -> install without the engine's own countdown.
+  // Decide the engine's self-update flag up front: a null return (old engine / undetermined) -> neither
+  // (an old engine self-updates silently); not updatable or cancelled -> keep current; install -> install
+  // without the engine's own countdown. A THROW from checkUpdate or decideUpdate -> keep current
+  // (--no-self-update): safe, and avoids a double prompt (engine countdown after ours) or a surprise install.
   let updateFlag: string[] = []
   try {
     const u = await seams.checkUpdate(env)
@@ -131,7 +133,7 @@ export async function startAndBind(
       updateFlag = [install ? '--update-no-prompt' : '--no-self-update']
     }
   } catch {
-    updateFlag = []
+    updateFlag = ['--no-self-update']
   }
   // A spawn rejection (command cannot start) lands on the same plain message as a non-zero exit.
   let started: { exitCode: number; stdout: string; stderr: string }

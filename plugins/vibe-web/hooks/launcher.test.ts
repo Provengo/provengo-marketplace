@@ -95,7 +95,7 @@ test('ready with a session launches in the cwd', () => {
 })
 
 function seams(
-  over: { update?: { updatable: boolean; latest: string | null } | null; install?: boolean; guidance?: 'ok' | 'fail' | 'throw'; bindCode?: number; reject?: 'start' | 'bind' | 'clear' | '/c' } = {},
+  over: { update?: { updatable: boolean; latest: string | null } | null; install?: boolean; checkThrows?: boolean; decideThrows?: boolean; guidance?: 'ok' | 'fail' | 'throw'; bindCode?: number; reject?: 'start' | 'bind' | 'clear' | '/c' } = {},
 ) {
   const calls: string[] = []
   const argvs: string[][] = []
@@ -107,9 +107,13 @@ function seams(
     argvs,
     stored,
     s: {
-      checkUpdate: async () => (over.update === undefined ? null : over.update),
+      checkUpdate: async () => {
+        if (over.checkThrows) throw new Error('check boom')
+        return over.update === undefined ? null : over.update
+      },
       decideUpdate: async (latest: string) => {
         decided.push(latest)
+        if (over.decideThrows) throw new Error('decide boom')
         return over.install ?? true
       },
       run: async (argv: readonly string[]) => {
@@ -563,4 +567,19 @@ test('startAndBind: updatable + cancel passes --no-self-update', async () => {
   expect(x.argvs[0]).toContain('--no-self-update')
   expect(x.argvs[0]).not.toContain('--update-no-prompt')
   expect(x.decided).toEqual(['1.2.3'])
+})
+test('startAndBind: checkUpdate rejecting still starts, with --no-self-update', async () => {
+  const x = seams({ checkThrows: true })
+  await startAndBind(x.s, args)
+  expect(x.argvs.length).toBeGreaterThan(0)
+  expect(x.argvs[0]).toContain('--no-self-update')
+  expect(x.argvs[0]).not.toContain('--update-no-prompt')
+})
+
+test('startAndBind: decideUpdate rejecting (updatable) still starts, with --no-self-update', async () => {
+  const x = seams({ update: { updatable: true, latest: '1.2.3' }, decideThrows: true })
+  await startAndBind(x.s, args)
+  expect(x.argvs.length).toBeGreaterThan(0)
+  expect(x.argvs[0]).toContain('--no-self-update')
+  expect(x.argvs[0]).not.toContain('--update-no-prompt')
 })
