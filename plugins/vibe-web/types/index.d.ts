@@ -43,6 +43,7 @@ declare module 'claude-code' {
         termsAccepted?: boolean
         launchedWithRequest?: boolean
         engineStale?: boolean
+        pluginUpdate?: { version: string; phase: 'offer' | 'updating' | 'done' | 'failed' }
       }>
     }
   }

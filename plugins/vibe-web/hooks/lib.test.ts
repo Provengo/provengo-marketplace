@@ -29,13 +29,13 @@ test('compareEngineVersion: garbage is unparseable', async () => {
 test('engineReadiness: missing engine is not ready and says how to install', async () => {
   const r = engineReadiness({}, '0.1.0')
   expect(r.ready).toBe(false)
-  expect(r.guidance).toContain('npm install -g @provengo/vibe-testing')
+  expect(r.guidance).toContain('npm install -g @achiyae/vibe-testing')
 })
 
 test('engineReadiness: too-old engine is not ready', async () => {
   const r = engineReadiness({ installedVersion: '0.0.9' }, '0.1.0')
   expect(r.ready).toBe(false)
-  expect(r.guidance).toContain('npm install -g @provengo/vibe-testing')
+  expect(r.guidance).toContain('npm install -g @achiyae/vibe-testing')
 })
 
 test('engineReadiness: unparseable version is not ready', async () => {
@@ -73,7 +73,7 @@ import { isNpmLsJson, parseGlobalEngineVersion } from './lib'
 test('parseGlobalEngineVersion reads the version from npm ls json', () => {
   const out = JSON.stringify({
     name: 'lib',
-    dependencies: { '@provengo/vibe-testing': { version: '0.3.4', overridden: false } },
+    dependencies: { '@achiyae/vibe-testing': { version: '0.3.4', overridden: false } },
   })
   expect(parseGlobalEngineVersion(out)).toBe('0.3.4')
 })

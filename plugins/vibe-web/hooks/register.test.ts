@@ -193,7 +193,7 @@ test('after /pvg-vibe-stop neither a new session id nor a lost binding restarts 
 async function driveLaunch($: any, on: any, args: string, guidance: string, opts: { submitFails?: boolean } = {}) {
   const submitted: string[] = []
   const store = new Map<string, unknown>()
-  const lsOk = JSON.stringify({ dependencies: { '@provengo/vibe-testing': { version: '9.9.9' } } })
+  const lsOk = JSON.stringify({ dependencies: { '@achiyae/vibe-testing': { version: '9.9.9' } } })
   on('process.hookEnv', () => ({ value: { CLAUDE_CODE_SESSION_ID: 'sess-launch', CLAUDE_PROJECT_DIR: '/proj' } }))
   on('process.run', () => ({ value: { exitCode: 0, stdout: lsOk, stderr: '' } }))
   on('fs.exists', () => ({ value: false }))
@@ -406,4 +406,29 @@ test('a long restart does not stall the prompt: it returns within a few seconds 
   await $.prompt.submit(plain('again'))
   await settleAll()
   expect(startedAnEngine(runs)).toBe(false)
+})
+
+test('an update that outlasts the wait does not hold the prompt, and is not started twice', { timeoutMs: 60_000 }, async ($, on) => {
+  const starts: any[] = []
+  let finish: () => void = () => undefined
+  on('process.hookEnv', () => ({ value: { CLAUDE_CODE_SESSION_ID: 'sess-slow-update', CLAUDE_PROJECT_DIR: '/proj' } }))
+  on('fs.exists', (_: any, e: any) => ({ value: String(e.path).endsWith('vibe.json') }))
+  on('fs.read', () => { throw new Error('none') })
+  on('state.get', () => ({ value: { value: { shape: 'pane-v2', value: { view: UNBOUND_VIEW, connected: false } }, version: 1 } }))
+  on('process.run', async (_: any, e: any) => {
+    if (e.argv.includes('start')) {
+      starts.push(e)
+      await new Promise<void>(r => (finish = r))
+    }
+    return { value: { exitCode: 1, stdout: '', stderr: '' } } as any
+  })
+  on('prompt.submit', (_: any, e: any) => ({ text: e.text }))
+  const began = Date.now()
+  await $.prompt.submit(plain('one'))
+  expect(Date.now() - began).toBeLessThan(25_000)
+  await sleep(2100)
+  await $.prompt.submit(plain('two'))
+  expect(starts.length).toBe(1)
+  finish()
+  await settleAll()
 })

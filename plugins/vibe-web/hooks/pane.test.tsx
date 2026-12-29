@@ -593,3 +593,31 @@ test('an unreachable engine toasts the plain message and leaves the note as it w
   expect(seeded.toasts).toEqual(["Can't reach Vibe-testing right now."])
   expect(seeded.current().updateRestart).toBeUndefined()
 })
+
+test('a newer plugin is offered with a button; pressing it runs the update commands', async ($, on) => {
+  const seeded = seedUpdate($, on, { view: view({}), connected: true, pluginUpdate: { version: '0.1.9', phase: 'offer' } }, [])
+  const ran: string[] = []
+  on('process.run', (_: any, e: any) => {
+    ran.push(e.argv.join(' '))
+    return { value: { exitCode: 0, stdout: '', stderr: '' } } as any
+  })
+  const { ui, out } = await redrawn($)
+  expect(out).toContain('Plugin update available (version 0.1.9)')
+  expect(ran).toEqual([])
+  await ui.press({ key: 'plugin:update' })
+  for (let i = 0; i < 200; i++) await Promise.resolve()
+  expect(ran.length).toBe(2)
+  expect(ran[1]).toContain('claude plugin update vibe-web@provengo')
+  expect(seeded.current().pluginUpdate).toEqual({ version: '0.1.9', phase: 'done' })
+  await ui.unmount()
+})
+
+for (const [phase, text] of [['done', 'quit and reopen Claude Code'], ['failed', 'claude plugin update vibe-web@provengo'], ['updating', 'Updating the plugin']] as const) {
+  test(`a plugin update that is ${phase} says so and offers no button`, async ($, on) => {
+    seedUpdate($, on, { view: view({}), connected: true, pluginUpdate: { version: '0.1.9', phase } }, [])
+    const { ui, out } = await redrawn($)
+    expect(out).toContain(text)
+    expect((await ui.findAll({ type: 'Button' })).map((b: { key?: string }) => b.key)).not.toContain('plugin:update')
+    await ui.unmount()
+  })
+}

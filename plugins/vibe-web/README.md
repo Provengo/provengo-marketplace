@@ -5,7 +5,7 @@ Test a website by talking to Claude Code. Point `/pvg-vibe-web` at a site and th
 ## Prerequisites
 
 - Node 22.13 or newer.
-- The `@provengo/vibe-testing` engine, version 0.5.2 or newer. If it is missing or older, the plugin installs or updates it for you (via `npm install -g`) the first time you run `/pvg-vibe-web`. If that automatic install cannot run (for example npm is not on your PATH), it tells you to run `npm install -g @provengo/vibe-testing` yourself, then run `/pvg-vibe-web` again.
+- The `@achiyae/vibe-testing` engine, version 0.5.2 or newer. If it is missing or older, the plugin installs or updates it for you (via `npm install -g`) the first time you run `/pvg-vibe-web`. That can take a few minutes. If that automatic install cannot run (for example npm is not on your PATH), it tells you to run `npm install -g @achiyae/vibe-testing` yourself, then run `/pvg-vibe-web` again.
 - The engine also needs Java, Chrome, a recent Provengo build, and an agent login (Claude Code or an API key). See the engine package's own prerequisites for the details.
 
 ## Install
@@ -52,7 +52,15 @@ The web page may open in your browser as well. You can close it and stay in the 
 - Quit the app completely and open it again after installing or updating the plugin. A new session alone may not be enough.
 - Run `claude plugin list` in a terminal and check that `vibe-web@provengo` is there and enabled.
 
-**Update the plugin.** Run these in a terminal, then quit and reopen the app. The engine offers its own updates when it starts.
+## Updates
+
+The engine offers its own updates when it starts, with a countdown you can cancel.
+
+The plugin tells you in the pane when a newer version is out. Press **Update the plugin**, then quit Claude Code (or the desktop app) completely and open it again.
+
+To have Claude Code update the plugin without asking, turn on auto-update for this marketplace: run `/plugin` in a terminal session, open **Marketplaces**, choose **provengo** and turn auto-update on. It is off by default for marketplaces that are not Anthropic's.
+
+To update by hand, run these in a terminal, then quit and reopen Claude Code:
 
     claude plugin marketplace update provengo
     claude plugin update vibe-web@provengo

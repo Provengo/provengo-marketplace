@@ -94,6 +94,8 @@ export interface PaneState {
   updateRestart?: { phase: 'restarting'; since?: number } | { phase: 'agents-active'; count: number }
   // A cancellable countdown before the engine installs a newer version at start; absent when none is running.
   updateCountdown?: { version: string; secondsLeft: number }
+  // A newer published version of this plugin, and how updating to it stands.
+  pluginUpdate?: { version: string; phase: 'offer' | 'updating' | 'done' | 'failed' }
 }
 
 // What the pane shows before a project is bound.

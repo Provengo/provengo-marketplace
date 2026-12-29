@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { BRIEF_INSTRUCTION, executeLaunch, parseCommandArgs, planLaunch, shouldBrief, submitRequest } from './launcher'
+import { BRIEF_INSTRUCTION, executeLaunch, parseCommandArgs, planLaunch, shouldBrief, submitRequest, INSTALL_TIMEOUT_MS, replaceOldEngine } from './launcher'
 
 const ready = { ready: true }
 
@@ -64,16 +64,16 @@ test('engine not ready guides the install', () => {
   const p = plan({
     cwd: '/p',
     sessionId: 's1',
-    engine: { ready: false, guidance: 'Install it with: npm install -g @provengo/vibe-testing' },
+    engine: { ready: false, guidance: 'Install it with: npm install -g @achiyae/vibe-testing' },
   })
   expect(p.kind).toBe('guide-install')
-  if (p.kind === 'guide-install') expect(p.text).toContain('npm install -g @provengo/vibe-testing')
+  if (p.kind === 'guide-install') expect(p.text).toContain('npm install -g @achiyae/vibe-testing')
 })
 
 test('engine not ready without guidance still names the install command', () => {
   const p = plan({ cwd: '/p', sessionId: 's1', engine: { ready: false } })
   expect(p.kind).toBe('guide-install')
-  if (p.kind === 'guide-install') expect(p.text).toContain('npm install -g @provengo/vibe-testing')
+  if (p.kind === 'guide-install') expect(p.text).toContain('npm install -g @achiyae/vibe-testing')
 })
 
 test('not ready wins over a missing session', () => {
@@ -299,7 +299,7 @@ test('no-project: empty project folder gives a plain note', () => {
   if (p.kind === 'no-project') expect(p.text).toContain('project folder')
 })
 
-const lsOk = JSON.stringify({ dependencies: { '@provengo/vibe-testing': { version: '0.4.0' } } })
+const lsOk = JSON.stringify({ dependencies: { '@achiyae/vibe-testing': { version: '0.4.0' } } })
 
 test('probe: a current version is ready, so a launch proceeds', () => {
   const r = readinessFromProbe({ kind: 'checked', lsOutput: lsOk }, '0.4.0')
@@ -308,7 +308,7 @@ test('probe: a current version is ready, so a launch proceeds', () => {
 })
 
 test('probe: an installed version below the floor is too old, so no launch', () => {
-  const old = JSON.stringify({ dependencies: { '@provengo/vibe-testing': { version: '0.3.4' } } })
+  const old = JSON.stringify({ dependencies: { '@achiyae/vibe-testing': { version: '0.3.4' } } })
   const r = readinessFromProbe({ kind: 'checked', lsOutput: old }, '0.4.0')
   expect(r.ready).toBe(false)
   expect(plan({ cwd: '/p', sessionId: 's1', engine: r }).kind).not.toBe('launch')
@@ -317,7 +317,7 @@ test('probe: an installed version below the floor is too old, so no launch', () 
 test('probe: absent package (npm exits non-zero but prints json) guides the install', () => {
   const r = readinessFromProbe({ kind: 'checked', lsOutput: '{}' }, '0.4.0')
   expect(r.ready).toBe(false)
-  expect(r.guidance).toContain('npm install -g @provengo/vibe-testing')
+  expect(r.guidance).toContain('npm install -g @achiyae/vibe-testing')
 })
 
 test('probe: failure says it could not check, not "not installed"', () => {
@@ -349,7 +349,7 @@ test('probe: an npm error json is a probe failure, not not-installed', () => {
 
 import { ensureEngineReady, npmInstallArgv } from './launcher'
 
-const LS_OK = JSON.stringify({ dependencies: { '@provengo/vibe-testing': { version: '0.4.0' } } })
+const LS_OK = JSON.stringify({ dependencies: { '@achiyae/vibe-testing': { version: '0.4.0' } } })
 const LS_MISSING = JSON.stringify({ dependencies: {} })
 
 // A fake command runner that answers `npm ls` from a queue (last entry repeats) and `npm install` with a code.
@@ -373,7 +373,7 @@ function fakeRun(opts: { ls: string[]; install?: { exitCode: number } | 'throw';
 }
 
 test('npmInstallArgv installs the latest engine globally, through cmd on Windows', () => {
-  expect(npmInstallArgv('linux')).toEqual(['npm', 'install', '-g', '@provengo/vibe-testing@latest'])
+  expect(npmInstallArgv('linux')).toEqual(['npm', 'install', '-g', '@achiyae/vibe-testing@latest'])
   expect(npmInstallArgv('win32').slice(0, 3)).toEqual(['cmd', '/c', 'npm'])
 })
 
@@ -399,6 +399,106 @@ test('ensureEngineReady: a failed install leaves it not ready with no note', asy
   expect(f.installed()).toBe(true)
   expect(r.readiness.ready).toBe(false)
   expect(r.note).toBe('')
+})
+
+// The engine used to be @provengo/vibe-testing. Both packages own the provengo-vibe command, so npm refuses a plain install over it.
+function fakeOldPackage(opts: { old: boolean }) {
+  const calls: string[] = []
+  let installed = false
+  const run = async (argv: readonly string[]) => {
+    const line = argv.join(' ')
+    calls.push(line)
+    if (line.includes(' install ')) {
+      installed = line.includes('--force')
+      return { exitCode: installed ? 0 : 1, stdout: '', stderr: 'EEXIST' }
+    }
+    if (line.includes('@provengo/vibe-testing')) {
+      const deps = opts.old ? { '@provengo/vibe-testing': { version: '0.5.4' } } : {}
+      return { exitCode: 0, stdout: JSON.stringify({ dependencies: deps }), stderr: '' }
+    }
+    return { exitCode: 0, stdout: installed ? LS_OK : LS_MISSING, stderr: '' }
+  }
+  return { run, calls }
+}
+
+test('ensureEngineReady: the engine under its old package name is replaced, and never uninstalled', async () => {
+  const f = fakeOldPackage({ old: true })
+  const r = await ensureEngineReady(f.run, { platform: 'linux', env: {}, min: '0.4.0' })
+  expect(r.readiness.ready).toBe(true)
+  expect(f.calls.some((c) => c.includes('@achiyae/vibe-testing@latest --force'))).toBe(true)
+  // Uninstalling the old package afterwards would take the shared command with it.
+  expect(f.calls.some((c) => c.includes('uninstall'))).toBe(false)
+})
+
+test('ensureEngineReady: without the old package a failed install is never forced', async () => {
+  const f = fakeOldPackage({ old: false })
+  const r = await ensureEngineReady(f.run, { platform: 'linux', env: {}, min: '0.4.0' })
+  expect(r.readiness.ready).toBe(false)
+  expect(f.calls.some((c) => c.includes('--force'))).toBe(false)
+})
+
+test('installs get minutes, not the 30 seconds a command has by default', async () => {
+  const limits: Record<string, number | undefined> = {}
+  const f = fakeOldPackage({ old: true })
+  const run = async (argv: readonly string[], _env?: Record<string, string>, timeoutMs?: number) => {
+    if (argv.includes('install')) limits[argv.includes('--force') ? 'forced' : 'plain'] = timeoutMs
+    return f.run(argv)
+  }
+  let told = 0
+  await ensureEngineReady(run, { platform: 'linux', env: {}, min: '0.4.0', onInstall: () => void told++ })
+  expect(limits).toEqual({ plain: INSTALL_TIMEOUT_MS, forced: INSTALL_TIMEOUT_MS })
+  expect(INSTALL_TIMEOUT_MS).toBe(600_000)
+  expect(told).toBe(1)
+})
+
+test('a start that may install an update gets minutes too', async () => {
+  for (const [updatable, want] of [[true, INSTALL_TIMEOUT_MS], [false, 60_000]] as const) {
+    let limit: number | undefined
+    const seams = {
+      ...mkSeams({}).seams,
+      run: async (argv: readonly string[], _env?: Record<string, string>, timeoutMs?: number) => {
+        if (argv.includes('start')) limit = timeoutMs
+        return { exitCode: 0, stdout: '', stderr: '' }
+      },
+      checkUpdate: async () => ({ updatable, latest: '9.9.9' }),
+    }
+    await startAndBind(seams, { projectDir: '/p', sessionId: 's', platform: 'linux', env: {} })
+    expect(limit).toBe(want)
+  }
+})
+
+test('a failed install says what npm said', async () => {
+  const run = async (argv: readonly string[]) =>
+    argv.includes('install')
+      ? { exitCode: 243, stdout: '', stderr: 'npm error code EACCES\nnpm error syscall mkdir\nnpm error path /usr/lib\nnpm error errno -13\nnpm error Error: EACCES: permission denied, mkdir /usr/lib' }
+      : { exitCode: 0, stdout: LS_MISSING, stderr: '' }
+  const r = await ensureEngineReady(run, { platform: 'linux', env: {}, min: '0.4.0' })
+  expect(r.readiness.guidance).toContain('EACCES: permission denied')
+  expect(r.readiness.guidance).toContain('npm install -g @achiyae/vibe-testing')
+})
+
+test('an install that was cut off says so', async () => {
+  const f = fakeRun({ ls: [LS_MISSING], install: 'throw' })
+  const r = await ensureEngineReady(f.run, { platform: 'linux', env: {}, min: '0.4.0' })
+  expect(r.readiness.guidance).toContain('did not finish')
+})
+
+test('replaceOldEngine: an old engine is replaced after the countdown, or kept when cancelled', async () => {
+  for (const yes of [true, false]) {
+    const f = fakeOldPackage({ old: true })
+    let asked = 0
+    await replaceOldEngine({ run: f.run, decideUpdate: async () => (asked++, yes) }, { platform: 'linux', env: {}, min: '0.4.0' })
+    expect(asked).toBe(1)
+    expect(f.calls.some(c => c.includes('--force'))).toBe(yes)
+  }
+})
+
+test('replaceOldEngine: a current engine, or none at all, is left alone without asking', async () => {
+  for (const ls of [LS_OK, LS_MISSING]) {
+    const f = fakeRun({ ls: [ls] })
+    await replaceOldEngine({ run: f.run, decideUpdate: async () => { throw new Error('asked') } }, { platform: 'linux', env: {}, min: '0.4.0' })
+    expect(f.installed()).toBe(false)
+  }
 })
 
 test('ensureEngineReady: when npm itself cannot run, no install is attempted', async () => {

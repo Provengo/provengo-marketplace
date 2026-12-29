@@ -50,7 +50,7 @@ export function planLaunch(input: {
       kind: 'guide-install',
       text:
         input.engine.guidance ??
-        'The Vibe-testing engine is not ready. Install it with: npm install -g @provengo/vibe-testing - then run /pvg-vibe-web again.',
+        'The Vibe-testing engine is not ready. Install it with: npm install -g @achiyae/vibe-testing - then run /pvg-vibe-web again.',
     }
   }
   if (input.sessionId === undefined || input.sessionId === '') {
@@ -82,6 +82,7 @@ export type LaunchSeams = {
   run: (
     argv: readonly string[],
     env?: Record<string, string>,
+    timeoutMs?: number,
   ) => Promise<{ exitCode: number; stdout: string; stderr: string }>
   readFile: (path: string) => Promise<string>
   fetchGuidance: (
@@ -103,6 +104,11 @@ const GUIDANCE_NOTE = ' The working instructions could not be loaded this time, 
 // Idle grace before an abandoned engine closes itself. Matches the engine's daemon.ts
 // `IDLE_GRACE_MS = 25 * 60_000`.
 const IDLE_GRACE_MS = 1_500_000
+
+// A command run by a plugin is killed after 30 seconds unless it asks for longer, and an npm install of the
+// engine takes a minute or more. Ten minutes is the most the host allows.
+export const INSTALL_TIMEOUT_MS = 600_000
+const START_TIMEOUT_MS = 60_000
 
 /**
  * Starts a (possibly stopped) project's engine and binds this session to it, loading the project
@@ -144,6 +150,7 @@ export async function startAndBind(
         ...updateFlag,
       ]),
       env,
+      updateFlag.includes('--no-self-update') ? START_TIMEOUT_MS : INSTALL_TIMEOUT_MS,
     )
   } catch {
     return { found: null, error: `Vibe-testing could not start. ${fail('Nothing was changed.', { stderr: '' })}`, guidanceNote: '' }
@@ -228,11 +235,25 @@ export function readinessFromProbe(
 }
 
 export function npmLsArgv(platform: string): string[] {
-  return hostArgv(platform, ['npm', 'ls', '-g', '@provengo/vibe-testing', '--json', '--depth=0'])
+  return hostArgv(platform, ['npm', 'ls', '-g', '@achiyae/vibe-testing', '--json', '--depth=0'])
 }
 
 export function npmInstallArgv(platform: string): string[] {
-  return hostArgv(platform, ['npm', 'install', '-g', '@provengo/vibe-testing@latest'])
+  return hostArgv(platform, ['npm', 'install', '-g', '@achiyae/vibe-testing@latest'])
+}
+
+// The engine's package name up to 0.5.4. Both packages own the provengo-vibe command, so npm refuses (EEXIST) to install
+// the new one over it unless forced.
+const OLD_PACKAGE = '@provengo/vibe-testing'
+
+async function hasOldPackage(run: RunCommand, platform: string, env: Record<string, string>): Promise<boolean> {
+  try {
+    const r = await run(hostArgv(platform, ['npm', 'ls', '-g', OLD_PACKAGE, '--json', '--depth=0']), env)
+    const j = JSON.parse(r.stdout) as { dependencies?: Record<string, unknown> } | null
+    return j?.dependencies?.[OLD_PACKAGE] !== undefined
+  } catch {
+    return false
+  }
 }
 
 /** What the engine check/install needs: a command runner that resolves with the exit code and output,
@@ -240,6 +261,7 @@ export function npmInstallArgv(platform: string): string[] {
 type RunCommand = (
   argv: readonly string[],
   env?: Record<string, string>,
+  timeoutMs?: number,
 ) => Promise<{ exitCode: number; stdout: string; stderr: string }>
 
 async function probeEngine(run: RunCommand, platform: string, env: Record<string, string>): Promise<EngineProbe> {
@@ -252,6 +274,27 @@ async function probeEngine(run: RunCommand, platform: string, env: Record<string
   }
 }
 
+// The line of npm's error output that says what went wrong, without the code and path lines around it.
+function npmReason(stderr: string): string {
+  const lines = stderr.split('\n').map(l => l.replace(/^npm (ERR!|error)\s*/i, '').trim())
+  return lines.find(l => l !== '' && !/^(code|syscall|path|dest|errno|npm warn)\b/i.test(l)) ?? ''
+}
+
+/**
+ * Before a session starts its project's engine: when the engine is the old package or too old for this plugin,
+ * replace it, after the usual countdown. An engine that is not installed at all is left to /pvg-vibe-web.
+ */
+export async function replaceOldEngine(
+  seams: Pick<LaunchSeams, 'run' | 'decideUpdate'>,
+  args: { platform: string; env: Record<string, string>; min: string; onInstall?: () => void },
+): Promise<void> {
+  const probe = await probeEngine(seams.run, args.platform, args.env)
+  if (probe.kind === 'probe-failed' || !isNpmLsJson(probe.lsOutput) || readinessFromProbe(probe, args.min).ready) return
+  const tooOld = parseGlobalEngineVersion(probe.lsOutput) !== undefined
+  if (!tooOld && !(await hasOldPackage(seams.run, args.platform, args.env))) return
+  if (await seams.decideUpdate('')) await ensureEngineReady(seams.run, args)
+}
+
 /**
  * Makes sure the global engine is present and at least `min`, installing or updating it with npm when it
  * is not. Any install (including a dev `npm link`) that already meets `min` reads as ready, so this never
@@ -260,7 +303,7 @@ async function probeEngine(run: RunCommand, platform: string, env: Record<string
  */
 export async function ensureEngineReady(
   run: RunCommand,
-  args: { platform: string; env: Record<string, string>; min: string },
+  args: { platform: string; env: Record<string, string>; min: string; onInstall?: () => void },
 ): Promise<{ readiness: { ready: boolean; guidance?: string }; note: string }> {
   const { platform, env, min } = args
   const probe = await probeEngine(run, platform, env)
@@ -269,13 +312,25 @@ export async function ensureEngineReady(
   // Only a usable probe that simply shows the engine missing or too old is installable; a failed probe
   // (npm absent, or unparseable output) means there is nothing we can safely act on.
   if (probe.kind === 'probe-failed' || !isNpmLsJson(probe.lsOutput)) return { readiness: before, note: '' }
-  let installed: { exitCode: number }
+  const failed = (why: string) => ({
+    readiness: { ready: false, guidance: `Installing it automatically did not work${why}. ${before.guidance}` },
+    note: '',
+  })
+  args.onInstall?.()
+  let installed: { exitCode: number; stderr: string }
   try {
-    installed = await run(npmInstallArgv(platform), env)
+    installed = await run(npmInstallArgv(platform), env, INSTALL_TIMEOUT_MS)
+    // Force only over the engine's own old package. That package is left in place: removing it would remove the command too.
+    if (installed.exitCode !== 0 && (await hasOldPackage(run, platform, env))) {
+      installed = await run([...npmInstallArgv(platform), '--force'], env, INSTALL_TIMEOUT_MS)
+    }
   } catch {
-    return { readiness: before, note: '' }
+    return failed(': npm did not finish')
   }
-  if (installed.exitCode !== 0) return { readiness: before, note: '' }
+  if (installed.exitCode !== 0) {
+    const reason = npmReason(installed.stderr)
+    return failed(reason ? `: ${reason}` : '')
+  }
   const after = readinessFromProbe(await probeEngine(run, platform, env), min)
   return { readiness: after, note: after.ready ? 'Installed the Vibe-testing engine for you.' : '' }
 }

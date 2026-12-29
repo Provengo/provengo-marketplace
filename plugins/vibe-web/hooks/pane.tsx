@@ -8,6 +8,7 @@ import { UNBOUND_VIEW } from './paneState'
 import type { PaneNeed, PaneStage, PaneState, PaneSuite } from './paneState'
 import { armRestartExpiry, sendWatchCommand } from './watch'
 import { notePaneDrawn } from './paneSurfaces'
+import { installPluginUpdate, UPDATE_COMMANDS } from './pluginUpdate'
 
 // The plugin validator only accepts an atom defined in the same file that reads it, so this
 // repeats paneState.ts's paneAtom exactly (same address, shape and initial value).
@@ -68,6 +69,15 @@ export const countdownLine = (c: { version: string; secondsLeft: number }): stri
 
 export const STALE_BANNER = 'Vibe-testing was updated — fully quit and relaunch Claude Code to finish. /clear is not enough.'
 
+const platformNow = (): string => (globalThis as { process?: { platform?: string } }).process?.platform ?? 'linux'
+
+export const pluginLine = (p: NonNullable<PaneState['pluginUpdate']>): string => {
+  if (p.phase === 'updating') return `Updating the plugin to version ${p.version}…`
+  if (p.phase === 'done') return `The plugin was updated to version ${p.version}. Fully quit and reopen Claude Code to use it.`
+  if (p.phase === 'failed') return `The plugin could not be updated. Run these in a terminal: ${UPDATE_COMMANDS.map(c => c.join(' ')).join(', then ')}`
+  return `Plugin update available (version ${p.version})`
+}
+
 export const registerPane = (on: On): void => {
   on('ui.render', { component: 'Pane', requestId: 'vibe-web' }, async ($, e) => {
     const { Box, Button, Text, Link } = $.ui.resolve(e)
@@ -95,6 +105,7 @@ export const registerPane = (on: On): void => {
     // dropped for height, so there is no row budget here.
     const warn = view.toolWarning && view.toolWarning.ok === false ? view.toolWarning : null
     const siteBugs = view.siteBugs ?? 0
+    const plugin = state.pluginUpdate
     const yourTurnAny = view.suites.some(s => suiteAttention(s) === 'your-turn')
     // The pre-connect empty gap: nothing to show yet and no live connection. What fills it depends on
     // whether an engine is on disk (engineHere) and whether one was ever connected this session (everConnected).
@@ -224,6 +235,14 @@ export const registerPane = (on: On): void => {
           </Box>
         )}
         {view.update && updateNote(view.update)}
+        {plugin && (
+          <Box flexDirection="column" borderStyle="round" borderColor="warning" paddingX={1}>
+            <Text bold color="warning" wrap="wrap">{pluginLine(plugin)}</Text>
+            {plugin.phase === 'offer' && (
+              <Button key="plugin:update" onPress={() => void installPluginUpdate($, plugin.version, platformNow())}>Update the plugin</Button>
+            )}
+          </Box>
+        )}
         {warn && (
           <Box flexDirection="column" borderStyle="round" borderColor="warning" paddingX={1}>
             <Text bold color="warning" wrap="truncate-end">{warn.detail}</Text>

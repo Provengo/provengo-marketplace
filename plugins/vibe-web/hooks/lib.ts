@@ -1,7 +1,7 @@
 // Pure helpers for the /pvg-vibe-web launcher. No imports, no I/O.
 // (platform is a plain string: no Node types are available here; it accepts NodeJS.Platform values.)
 
-const INSTALL = 'npm install -g @provengo/vibe-testing'
+const INSTALL = 'npm install -g @achiyae/vibe-testing'
 
 function parse(v: string): [number, number, number] | null {
   const m = /^v?(\d+)\.(\d+)\.(\d+)/.exec((v ?? '').trim())
@@ -69,14 +69,14 @@ export function osOpenArgv(url: string, platform: string): string[] {
   return ['xdg-open', url]
 }
 
-// Reads the installed engine version out of `npm ls -g @provengo/vibe-testing --json --depth=0`.
+// Reads the installed engine version out of `npm ls -g @achiyae/vibe-testing --json --depth=0`.
 // Returns undefined when the package is not listed (or the JSON is not what npm prints).
 export function parseGlobalEngineVersion(lsJson: string): string | undefined {
   try {
     const j = JSON.parse(lsJson) as {
       dependencies?: Record<string, { version?: unknown } | undefined>
     }
-    const v = j?.dependencies?.['@provengo/vibe-testing']?.version
+    const v = j?.dependencies?.['@achiyae/vibe-testing']?.version
     return typeof v === 'string' && v !== '' ? v : undefined
   } catch {
     return undefined

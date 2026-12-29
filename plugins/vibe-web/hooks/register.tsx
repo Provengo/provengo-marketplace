@@ -5,11 +5,12 @@ import { parseStopArgs, parseStopCount, stopMessage } from './stop'
 import { isMainTurn, isPluginOrigin, mirrorPost } from './mirror'
 
 import { bashTouchesEngineOwned, isEngineAgentValue, isEngineOwnedPath } from './guard'
-import { cwdStateOf, ensureEngineReady, executeLaunch, executeRebind, needsReconnect, parseCommandArgs, planLaunch, reconnectPlan, shouldRebind, startAndBind, submitRequest, shouldBrief, BRIEF_INSTRUCTION } from './launcher'
+import { cwdStateOf, ensureEngineReady, executeLaunch, executeRebind, needsReconnect, parseCommandArgs, planLaunch, reconnectPlan, replaceOldEngine, shouldRebind, startAndBind, submitRequest, shouldBrief, BRIEF_INSTRUCTION } from './launcher'
 import type { LaunchSeams } from './launcher'
 import { registerBand } from './band'
 import { runUpdateCountdown } from './countdown'
 import { registerPane, STALE_BANNER } from './pane'
+import { checkPluginUpdate } from './pluginUpdate'
 import { probeTerms, startTermsPoll } from './terms'
 import { probeAttach, startStalePoll } from './stale'
 import { setActiveWatch, setPaneFacts, startWatch } from './watch'
@@ -74,7 +75,10 @@ let reconnectInFlight: Promise<void> | null = null
 // The last reconnect attempt (recorded at its START, so failures are throttled too).
 let lastAttempt: { id: string; at: number } | undefined
 const RECONNECT_COOLDOWN_MS = 2000
-const RECONNECT_TIMEOUT_MS = 30_000
+// How long a session start or prompt waits for a reconnect. One that installs an update takes longer and finishes
+// in the background; it stays the one in flight until it settles, so a later prompt cannot start a second.
+const RECONNECT_WAIT_MS = 20_000
+const RECONNECT_TIMEOUT_MS = 11 * 60_000
 // Set by /pvg-vibe-stop: the person shut the backend down on purpose, so the belt must not restart it.
 let stoppedByUser = false
 // The guidance last delivered as the launch turn's hidden command context; the next compose skips its section once so it is not doubled.
@@ -119,7 +123,8 @@ const platformOf = (): string =>
 
 function makeSeams($: CoreEngineInterface): LaunchSeams {
   return {
-    run: (argv, runEnv) => $.process.run(argv, runEnv ? { env: runEnv } : undefined),
+    run: (argv, runEnv, timeoutMs) =>
+      $.process.run(argv, { ...(runEnv ? { env: runEnv } : {}), ...(timeoutMs ? { timeoutMs } : {}) }),
     readFile: p => $.fs.read(p) as Promise<string>,
     fetchGuidance: async (url, token) => {
       const r = await $.http.fetch(url, { headers: { Authorization: `Bearer ${token}` } })
@@ -141,11 +146,20 @@ function makeSeams($: CoreEngineInterface): LaunchSeams {
   }
 }
 
+function tellInstalling($: CoreEngineInterface): void {
+  try {
+    void Promise.resolve($.ui.toast('Installing the Vibe-testing engine. This can take a few minutes.', { timeoutMs: 60_000 })).catch(() => undefined)
+  } catch {
+    // The install goes on without the message.
+  }
+}
+
 // At session start, bring this session's project back: rebind to a live engine, or — if the folder
 // holds a project but no engine is live (e.g. after a clean /pvg-vibe-stop) — autoload it by starting
 // the engine and showing the pane. No browser is opened. Idempotent per session id, fail-closed, never throws.
 function ensureReconnected($: CoreEngineInterface, env: Record<string, string>): Promise<void> {
-  if (reconnectInFlight) return reconnectInFlight
+  const waitFor = (p: Promise<void>) => Promise.race([p, sleepMs(RECONNECT_WAIT_MS)])
+  if (reconnectInFlight) return waitFor(reconnectInFlight)
   const timerApi = globalThis as unknown as {
     setTimeout(fn: () => void, ms: number): unknown
     clearTimeout(id: unknown): void
@@ -159,7 +173,7 @@ function ensureReconnected($: CoreEngineInterface, env: Record<string, string>):
     if (reconnectInFlight === p) reconnectInFlight = null
   }, RECONNECT_TIMEOUT_MS)
   reconnectInFlight = p
-  return p
+  return waitFor(p)
 }
 
 // The engine is gone when its discovery file is missing/unreadable or its health probe fails.
@@ -228,7 +242,9 @@ async function reconnectOnce($: CoreEngineInterface, env: Record<string, string>
       return
     }
     // A project is on disk but no engine is live: autoload it (start + bind), then show the pane.
-    const r = await startAndBind(makeSeams($), { projectDir: cwd, sessionId, platform, env })
+    const seams = makeSeams($)
+    await replaceOldEngine(seams, { platform, env, min: MIN_ENGINE, onInstall: () => tellInstalling($) })
+    const r = await startAndBind(seams, { projectDir: cwd, sessionId, platform, env })
     if (!r.found) return
     await attachLiveLink($, { projectDir: cwd, sessionId, found: r.found, launchedWithRequest: false, briefOnOpen: true })
     reconnectedSessionId = sessionId
@@ -250,6 +266,7 @@ async function attachLiveLink(
 ): Promise<{ staleNow: boolean }> {
   const { projectDir, found } = args
   await $.state.set(BOUND, projectDir)
+  void checkPluginUpdate($)
   watchHandle?.stop()
   termsPoll?.stop()
   termsPoll = undefined
@@ -426,7 +443,9 @@ export const register: Register = on => {
     // Make sure the engine is installed and current, installing or updating it if not. A dev link, or any
     // install that already meets MIN_ENGINE, reads as ready — so this never clobbers it.
     const seams = makeSeams($)
-    const { readiness, note: installNote } = await ensureEngineReady(seams.run, { platform, env, min: MIN_ENGINE })
+    const { readiness, note: installNote } = await ensureEngineReady(seams.run, {
+      platform, env, min: MIN_ENGINE, onInstall: () => tellInstalling($),
+    })
 
     const { directive, instruction } = parseCommandArgs(e.args ?? '')
     let cwdState: 'empty' | 'project' | 'nonempty' = 'nonempty'
