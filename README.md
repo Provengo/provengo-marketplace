@@ -5,7 +5,7 @@ Claude Code plugins from Provengo.
 ## Install
 Open a new Claude Code session and write
 ```
-/plugin marketplace add Provengo/provengo-marketplace
+/plugin marketplace add achiyae/provengo-marketplace
 ```
 
 If you are in Claude Desktop, click on "Add to this computer".

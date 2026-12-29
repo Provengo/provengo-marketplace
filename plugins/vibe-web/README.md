@@ -12,7 +12,7 @@ Test a website by talking to Claude Code. Point `/pvg-vibe-web` at a site and th
 
 In Claude Code in a terminal (for the desktop app, see [below](#use-it-in-the-claude-desktop-app)):
 
-    /plugin marketplace add Provengo/provengo-marketplace
+    /plugin marketplace add achiyae/provengo-marketplace
     /plugin install vibe-web@provengo
 
 ## Use
@@ -27,7 +27,7 @@ You can do everything from the app, without opening the project web page.
 
 **Install (once).** Run these in a terminal, then quit the desktop app completely and open it again:
 
-    claude plugin marketplace add Provengo/provengo-marketplace
+    claude plugin marketplace add achiyae/provengo-marketplace
     claude plugin install vibe-web@provengo
 
 **Start a project**
@@ -56,6 +56,7 @@ The web page may open in your browser as well. You can close it and stay in the 
 
     claude plugin marketplace update provengo
     claude plugin update vibe-web@provengo
-## License
 
-Governed by the [Provengo Terms of Use](https://downloads.provengo.tech/Terms-of-Use.pdf).
+## Provengo's terms
+
+Provengo, the test engine that Vibe-testing installs and runs, has its own [Terms of Use](https://downloads.provengo.tech/Terms-of-Use.pdf). It is free for personal and evaluation use; any other use needs a license from Provengo.
