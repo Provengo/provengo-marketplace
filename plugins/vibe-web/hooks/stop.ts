@@ -22,6 +22,39 @@ export function parseStopCount(stdout: string, all: boolean): number | undefined
 
 const NONE = 'No Vibe-testing backend is running.'
 
+// The ports an engine may take when the usual one is busy (the engine's own window).
+export const ENGINE_PORTS = Array.from({ length: 10 }, (_, i) => 4517 + i)
+
+const POLL_MS = 500
+
+// Waits until none of the ports answers any more. Returns the ones that still do when the time is up.
+export async function waitUntilDown(
+  ports: readonly number[],
+  isUp: (port: number) => Promise<boolean>,
+  sleep: (ms: number) => Promise<void>,
+  timeoutMs: number,
+): Promise<number[]> {
+  let left = [...ports]
+  for (let waited = 0; ; waited += POLL_MS) {
+    const up = await Promise.all(left.map(isUp))
+    left = left.filter((_, i) => up[i])
+    if (left.length === 0 || waited >= timeoutMs) return left
+    await sleep(POLL_MS)
+  }
+}
+
+// What the person reads once the wait is over.
+export function stoppedMessage(input: { all: boolean; total: number; left: number; project?: string }): string {
+  const { all, total, left, project } = input
+  if (total === 0) return NONE
+  const again = `Run \`/pvg-vibe-stop ${all ? '--all ' : ''}--force\` to try again.`
+  if (all && total > 1) {
+    return left === 0 ? `All ${total} Vibe-testing engines are down.` : `${left} of ${total} Vibe-testing engines did not shut down in time. ${again}`
+  }
+  const one = all ? 'The Vibe-testing engine' : `The Vibe-testing engine for ${project ?? 'this project'}`
+  return left === 0 ? `${one} is down.` : `${one} did not shut down in time. ${again}`
+}
+
 // Exit codes from `provengo-vibe stop`: 0 ok, 1 timeout, 2 some engine had work running.
 // `count` is how many engines the run actually stopped (the CLI reports it only on stdout);
 // when omitted, a zero exit is taken to mean something was stopped.

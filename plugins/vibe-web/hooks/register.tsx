@@ -1,7 +1,7 @@
 import type { CoreEngineInterface, Register } from 'claude-code'
 import { atom, read } from 'claude-code'
 import { hostArgv, isEngineStale, pageUrl, parseCheckUpdate, postEngineControl, probeHealth, readDiscovery, readRestarting, unwrapGuidance } from './lib'
-import { parseStopArgs, parseStopCount, stopMessage } from './stop'
+import { ENGINE_PORTS, parseStopArgs, parseStopCount, stopMessage, stoppedMessage, waitUntilDown } from './stop'
 import { isMainTurn, isPluginOrigin, mirrorPost } from './mirror'
 
 import { bashTouchesEngineOwned, isEngineAgentValue, isEngineOwnedPath } from './guard'
@@ -20,6 +20,10 @@ import type { PaneNeed, PaneState, PaneView } from './paneState'
 
 // 0.4.0 is the first engine version shipping daemon lifecycle, mcp, watch, session binding and the mirror routes.
 const MIN_ENGINE = '0.5.2'
+
+// An engine gets 10 seconds to stop, and they stop one after the other.
+const STOP_WAIT_MS = 30_000
+const STOP_PROBE_MS = 3_000
 
 const GUIDANCE = { plugin: 'vibe-web', key: 'guidance' } as const
 // The project folder /pvg-vibe-web bound this session to; the mirror posts only when it is set.
@@ -413,11 +417,30 @@ export const register: Register = on => {
     const { all, force } = parseStopArgs(e.args ?? '')
     const { value: bound } = await $.state.get(BOUND)
     const project = typeof bound === 'string' && bound !== '' ? bound : cwd
+    const answers = (port: number, path: string) =>
+      Promise.race([$.http.fetch(pageUrl(port) + path).then((r) => r, () => null), sleepMs(STOP_PROBE_MS).then(() => null)])
+    // Which engines run now, so the reply can say when they are down.
+    const own = (await readDiscovery(project, $).catch(() => null))?.port
+    let ports = own === undefined ? [] : [own]
+    if (all) {
+      const candidates = [...new Set([...ports, ...ENGINE_PORTS])]
+      const found = await Promise.all(candidates.map(async (p) => {
+        const r = await answers(p, '/api/engine/info')
+        try {
+          return r !== null && r.ok && typeof (JSON.parse(r.text) as { pid?: unknown } | null)?.pid === 'number'
+        } catch {
+          return false // something else listens there
+        }
+      }))
+      ports = candidates.filter((_, i) => found[i])
+    }
     // Prefer the engine-control API; null means the engine could not be reached, so use the CLI.
     const reply = await postEngineControl($, project, { op: 'stop', all, force })
     if (reply) {
       if (reply.ok) {
-        return { text: all ? 'Shutting down every Vibe-testing engine.' : stopMessage({ all, exitCode: 0, project }) }
+        void Promise.resolve($.ui.toast('Shutting down Vibe-testing…')).catch(() => undefined)
+        const left = await waitUntilDown(ports, async (p) => (await answers(p, '/api/health'))?.ok === true, sleepMs, STOP_WAIT_MS)
+        return { text: stoppedMessage({ all, total: ports.length, left: left.length, project }) }
       }
       if (reply.reason === 'agents-active') return { text: stopMessage({ all, exitCode: 2, project }) }
       return { text: 'Could not shut down the backend.' }

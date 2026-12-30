@@ -44,7 +44,7 @@ The web page may open in your browser as well. You can close it and stay in the 
 - Answer approvals with the buttons in the pane. For a question, press **Answer in chat**: Claude shows what is asked and your choices, and you reply in the chat.
 - Ask for anything else in your own words, such as "run the checkout suite", "why did this test fail?" or "restart the stopped work".
 - **Open the page** in the pane opens the full web page when you want it.
-- When you open a new session in a project's folder, Vibe-testing starts again by itself. `/pvg-vibe-stop` shuts it down.
+- When you open a new session in a project's folder, Vibe-testing starts again by itself. `/pvg-vibe-stop` shuts it down, and says when it is down.
 
 **If the pane does not appear**
 

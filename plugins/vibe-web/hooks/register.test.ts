@@ -275,12 +275,21 @@ type Fetched = { url: string; method?: string; headers?: Record<string, string>;
 async function driveStop($: any, on: any, args: string, reply: string | 'down', cliStdout = 'Engine stopped\n', cliExit = 0) {
   const fetched: Fetched[] = []
   const runs: string[][] = []
+  // two engines run, on 4517 and 4519; each still answers one health probe after the stop
+  const answers: Record<string, number> = { '4517': 1, '4519': 1 }
+  let stopping = false
   on('process.hookEnv', () => ({ value: { CLAUDE_CODE_SESSION_ID: 'sess-stop', CLAUDE_PROJECT_DIR: '/proj' } }))
   on('state.get', () => ({ value: { value: undefined, version: 0 } }))
   on('fs.read', () => ({ value: JSON.stringify({ port: 4517, token: 'tok' }) }))
   on('http.fetch', (_: any, e: any) => {
     fetched.push({ url: e.url, ...(e.init ?? e) })
     if (reply === 'down') throw new Error('ECONNREFUSED')
+    if (!e.url.endsWith('/api/engine/control')) {
+      const port = String(new URL(e.url).port)
+      if (!(port in answers) || (stopping && answers[port]!-- <= 0)) throw new Error('ECONNREFUSED')
+      return { value: { status: 200, ok: true, headers: {}, text: JSON.stringify({ pid: 1, version: '0.5.7' }) } }
+    }
+    stopping = true
     return { value: { status: 200, ok: true, headers: {}, text: reply } }
   })
   on('process.run', (_: any, e: any) => {
@@ -300,12 +309,15 @@ test('/pvg-vibe-stop posts {op:stop,all:false,force:false} with the bearer token
   expect(fetched[0]!.method).toBe('POST')
   expect(fetched[0]!.headers?.Authorization).toBe('Bearer tok')
   expect(runs).toEqual([])
-  expect(String(result.text)).toContain('Shut down the backend')
+  // answered only once the engine no longer answers
+  expect(fetched.filter(x => x.url === 'http://127.0.0.1:4517/api/health').length).toBe(2)
+  expect(String(result.text)).toBe('The Vibe-testing engine for /proj is down.')
 })
 
 test('/pvg-vibe-stop --all --force posts {op:stop,all:true,force:true}', async ($, on) => {
-  const { fetched, runs } = await driveStop($, on, '--all --force', JSON.stringify({ ok: true }))
+  const { result, fetched, runs } = await driveStop($, on, '--all --force', JSON.stringify({ ok: true }))
   expect(controlBodies(fetched)).toEqual([{ op: 'stop', all: true, force: true }])
+  expect(String(result.text)).toBe('All 2 Vibe-testing engines are down.')
   expect(runs).toEqual([])
 })
 
