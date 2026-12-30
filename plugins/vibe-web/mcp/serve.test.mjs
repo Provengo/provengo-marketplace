@@ -128,3 +128,10 @@ test('leaving while still waiting ends the process', async t => {
   await s.open()
   assert.equal(await s.close(), 0)
 })
+
+// Claude Code reads .mcp.json before it sets the session's variables, so a variable named there is reported as
+// missing and reaches the server as literal text, hiding the real value the server is given anyway.
+test('the server config names no variable but the plugin folder', () => {
+  const text = fs.readFileSync(new URL('../.mcp.json', import.meta.url), 'utf8')
+  assert.deepEqual([...new Set(text.match(/\$\{[^}]*\}/g))], ['${CLAUDE_PLUGIN_ROOT}'])
+})

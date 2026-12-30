@@ -2,8 +2,7 @@
   "mcpServers": {
     "vibe-web": {
       "command": "node",
-      "args": ["${CLAUDE_PLUGIN_ROOT}/mcp/serve.mjs"],
-      "env": { "CLAUDE_CODE_SESSION_ID": "${CLAUDE_CODE_SESSION_ID}" }
+      "args": ["${CLAUDE_PLUGIN_ROOT}/mcp/serve.mjs"]
     }
   }
 }
