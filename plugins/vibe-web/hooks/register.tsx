@@ -11,6 +11,7 @@ import { registerBand } from './band'
 import { runUpdateCountdown } from './countdown'
 import { registerPane, STALE_BANNER } from './pane'
 import { checkPluginUpdate } from './pluginUpdate'
+import { revive } from './revive'
 import { probeTerms, startTermsPoll } from './terms'
 import { probeAttach, startStalePoll } from './stale'
 import { setActiveWatch, setPaneFacts, startWatch } from './watch'
@@ -161,14 +162,14 @@ function tellInstalling($: CoreEngineInterface): void {
 // At session start, bring this session's project back: rebind to a live engine, or — if the folder
 // holds a project but no engine is live (e.g. after a clean /pvg-vibe-stop) — autoload it by starting
 // the engine and showing the pane. No browser is opened. Idempotent per session id, fail-closed, never throws.
-function ensureReconnected($: CoreEngineInterface, env: Record<string, string>): Promise<void> {
+function ensureReconnected($: CoreEngineInterface, env: Record<string, string>, own: { dir?: string; brief: boolean } = { brief: true }): Promise<void> {
   const waitFor = (p: Promise<void>) => Promise.race([p, sleepMs(RECONNECT_WAIT_MS)])
   if (reconnectInFlight) return waitFor(reconnectInFlight)
   const timerApi = globalThis as unknown as {
     setTimeout(fn: () => void, ms: number): unknown
     clearTimeout(id: unknown): void
   }
-  const p: Promise<void> = reconnectOnce($, env).finally(() => {
+  const p: Promise<void> = reconnectOnce($, env, own).finally(() => {
     timerApi.clearTimeout(release)
     if (reconnectInFlight === p) reconnectInFlight = null
   })
@@ -198,10 +199,10 @@ async function bindingLost($: CoreEngineInterface, cwd: string): Promise<boolean
   }
 }
 
-async function reconnectOnce($: CoreEngineInterface, env: Record<string, string>): Promise<void> {
+async function reconnectOnce($: CoreEngineInterface, env: Record<string, string>, own: { dir?: string; brief: boolean }): Promise<void> {
   try {
     const sessionId = env.CLAUDE_CODE_SESSION_ID
-    const cwd = env.CLAUDE_PROJECT_DIR ?? ''
+    const cwd = own.dir ?? env.CLAUDE_PROJECT_DIR ?? ''
     // The person stopped the backend on purpose: neither a new session id nor a lost binding restarts it.
     if (stoppedByUser || !sessionId) return
     // Throttle repeat attempts (success or failure) for the same session.
@@ -241,16 +242,17 @@ async function reconnectOnce($: CoreEngineInterface, env: Record<string, string>
     if (plan === 'rebind' && found) {
       if (!shouldRebind({ cwd, sessionId, hasDiscovery: true, engineLive: true })) return
       await executeRebind(makeSeams($), { projectDir: cwd, sessionId, platform, env, found })
-      await attachLiveLink($, { projectDir: cwd, sessionId, found, launchedWithRequest: false, briefOnOpen: true })
+      await attachLiveLink($, { projectDir: cwd, sessionId, env, found, launchedWithRequest: false, briefOnOpen: own.brief })
       reconnectedSessionId = sessionId
       return
     }
     // A project is on disk but no engine is live: autoload it (start + bind), then show the pane.
-    const seams = makeSeams($)
-    await replaceOldEngine(seams, { platform, env, min: MIN_ENGINE, onInstall: () => tellInstalling($) })
+    // One that died a moment ago (own.dir) is started as it was: looking for updates takes longer than the start.
+    const seams: LaunchSeams = own.dir === undefined ? makeSeams($) : { ...makeSeams($), checkUpdate: async () => ({ updatable: false, latest: null }) }
+    if (own.dir === undefined) await replaceOldEngine(seams, { platform, env, min: MIN_ENGINE, onInstall: () => tellInstalling($) })
     const r = await startAndBind(seams, { projectDir: cwd, sessionId, platform, env })
     if (!r.found) return
-    await attachLiveLink($, { projectDir: cwd, sessionId, found: r.found, launchedWithRequest: false, briefOnOpen: true })
+    await attachLiveLink($, { projectDir: cwd, sessionId, env, found: r.found, launchedWithRequest: false, briefOnOpen: own.brief })
     reconnectedSessionId = sessionId
   } catch {
     // Fail-closed: the session continues normally.
@@ -263,6 +265,7 @@ async function attachLiveLink(
   args: {
     projectDir: string
     sessionId: string | undefined
+    env: Record<string, string>
     found: { port: number; token: string; version?: string } | null
     launchedWithRequest: boolean
     briefOnOpen: boolean
@@ -283,6 +286,7 @@ async function attachLiveLink(
     termsAccepted: undefined,
     launchedWithRequest: args.launchedWithRequest,
     engineStale: undefined, // every launch starts clean
+    link: undefined,
   })
   let staleNow = false
   if (url && found) {
@@ -328,9 +332,30 @@ async function attachLiveLink(
     })
   }
   let firstState = true
-  watchHandle = startWatch($, {
+  // The watch shows the empty view when it loses the engine. A project that is there must not look like a new one.
+  let lost = false
+  const onLost = () =>
+    revive({
+      current: () => lost && watchHandle === handle,
+      stopped: () => stoppedByUser,
+      engineGone: () => engineGone($, projectDir),
+      restarting: async () => (await readRestarting(projectDir, $, Date.now())) !== null,
+      crashed: async () => (await $.fs.exists(`${projectDir}/vibe.json`)) && (await $.fs.exists(`${projectDir}/.vibe/engine.json`)),
+      busy: () => reconnectInFlight !== null,
+      reconnect: () => ensureReconnected($, args.env, { dir: projectDir, brief: false }),
+      show: link => setPaneFacts($, { link }),
+      sleep: sleepMs,
+    }).catch(() => undefined)
+  const handle: WatchHandle = startWatch($, {
     sessionId: args.sessionId,
     onState: view => {
+      if (view.stage === 'none' && !lost) {
+        lost = true
+        void onLost()
+      } else if (view.stage !== 'none' && lost) {
+        lost = false
+        void setPaneFacts($, { link: undefined })
+      }
       if (!firstState) return
       firstState = false
       briefOnFirstState(args.briefOnOpen, view, () => {
@@ -355,7 +380,8 @@ async function attachLiveLink(
       }
     },
   })
-  setActiveWatch(watchHandle)
+  watchHandle = handle
+  setActiveWatch(handle)
   try {
     await $.ui.open({ id: 'vibe-web', title: 'Vibe-testing' })
   } catch {
@@ -502,6 +528,7 @@ export const register: Register = on => {
     const { staleNow } = await attachLiveLink($, {
       projectDir: plan.projectDir,
       sessionId: env.CLAUDE_CODE_SESSION_ID,
+      env,
       found,
       launchedWithRequest: request !== '',
       briefOnOpen: false,

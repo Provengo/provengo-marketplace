@@ -67,6 +67,13 @@ export function idleCue(s: { pageUrl?: string; termsAccepted?: boolean; launched
 export const countdownLine = (c: { version: string; secondsLeft: number }): string =>
   `Updating Vibe-testing to ${c.version} in ${c.secondsLeft}s - press Cancel to keep the current version.`
 
+export const linkLine = (link: NonNullable<PaneState['link']>): string =>
+  link === 'reconnecting'
+    ? 'Vibe-testing is not running right now. Reconnecting to this project…'
+    : link === 'stopped'
+      ? 'Engine stopped — run /pvg-vibe-web to restart.'
+      : 'Vibe-testing stopped and could not be started again. Run /pvg-vibe-web to try once more.'
+
 export const STALE_BANNER = 'Vibe-testing was updated — fully quit and relaunch Claude Code to finish. /clear is not enough.'
 
 const platformNow = (): string => (globalThis as { process?: { platform?: string } }).process?.platform ?? 'linux'
@@ -85,7 +92,7 @@ export const registerPane = (on: On): void => {
     if (notePaneDrawn(e.surface) && e.surface !== 'terminal') $.ui.invalidate('ui.render')
     // Widen to PaneState: the validator types the atom from its initial value, which lacks the optional facts.
     const state: PaneState = await read($, paneAtom)
-    const { view, connected, pageUrl, termsAccepted, launchedWithRequest, engineStale, everConnected } = state
+    const { view, connected, pageUrl, termsAccepted, launchedWithRequest, engineStale, everConnected, link } = state
     const needs: PaneNeed[] = view.needsYou
     const isEmpty = view.suites.length === 0 && needs.length === 0 && view.workingNow === 0
     // In the pre-connect gap (notably right after /clear, before the first message rebinds),
@@ -217,7 +224,7 @@ export const registerPane = (on: On): void => {
       <Box flexDirection="column">
         <Text bold>{HEADERS[view.attach.mode] ?? 'Vibe-testing'}</Text>
         {view.autopilot === true && <Text dimColor>Autopilot on</Text>}
-        {connected && pageUrl && (
+        {connected && pageUrl && !link && (
           <Box>
             <Button key="page:open" onPress={() => openInBrowser()}>Open the page</Button>
             <Text dimColor>{` ${pageUrl}`}</Text>
@@ -267,7 +274,12 @@ export const registerPane = (on: On): void => {
           </Box>
         )}
         {emptyGap && !engineHere && everConnected !== true && <Text dimColor>Open a project with /pvg-vibe-web.</Text>}
-        {isEmpty && connected && <Text dimColor>{idleCue({ pageUrl, termsAccepted, launchedWithRequest, stage: view.stage })}</Text>}
+        {isEmpty && connected && link && (
+          <Box borderStyle="round" borderColor="warning" paddingX={1}>
+            <Text bold color="warning" wrap="wrap">{linkLine(link)}</Text>
+          </Box>
+        )}
+        {isEmpty && connected && !link && <Text dimColor>{idleCue({ pageUrl, termsAccepted, launchedWithRequest, stage: view.stage })}</Text>}
         {needs.length > 0 && <Text bold>Needs you</Text>}
         {e.surface === 'terminal' && needs.some(n => canAnswerInline(n)) && (
           <Text dimColor>Ctrl-X then Tab to focus a button, Enter to choose.</Text>

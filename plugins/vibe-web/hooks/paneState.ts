@@ -90,6 +90,8 @@ export interface PaneState {
   engineStale?: boolean
   // Sticky: true once any engine connected this session; resets on a full Claude restart.
   everConnected?: boolean
+  // This project's engine is gone: being brought back, shut down on purpose, or not startable. Absent while all is well.
+  link?: 'reconnecting' | 'stopped' | 'failed'
   // Where the "Restart to update" confirmation stands; absent until the person presses it.
   updateRestart?: { phase: 'restarting'; since?: number } | { phase: 'agents-active'; count: number }
   // A cancellable countdown before the engine installs a newer version at start; absent when none is running.

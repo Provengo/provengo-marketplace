@@ -444,3 +444,86 @@ test('an update that outlasts the wait does not hold the prompt, and is not star
   finish()
   await settleAll()
 })
+
+// ---- the engine goes away while the session is open ----
+
+// A project on a live engine whose watch child prints what the test feeds it.
+function seedWatchedProject(on: any, env: { sid: string; up: boolean; marker: boolean }) {
+  const runs: string[][] = []
+  const links: unknown[] = []
+  const lines: string[] = []
+  let wake: (() => void) | undefined
+  on('process.hookEnv', () => ({ value: { CLAUDE_CODE_SESSION_ID: env.sid, CLAUDE_PROJECT_DIR: '/proj' } }))
+  on('fs.exists', (_: any, e: any) => ({ value: String(e.path).endsWith('engine.json') ? env.marker : true }))
+  on('fs.read', (_: any, e: any) => {
+    if (String(e.path).endsWith('restarting.json') || !env.marker) throw new Error('ENOENT')
+    return { value: JSON.stringify({ port: 4517, token: 'tok' }) }
+  })
+  on('http.fetch', () => {
+    if (!env.up) throw new Error('ECONNREFUSED')
+    return { value: { status: 200, ok: true, headers: {}, text: '{}' } }
+  })
+  let pane: unknown = { shape: 'pane-v2', value: { view: UNBOUND_VIEW, connected: false } }
+  let version = 1
+  on('state.get', (_: any, e: any) => (e?.key === 'pane' ? { value: { value: pane, version } } : { value: { value: undefined, version: 0 } }))
+  on('state.set', (_: any, e: any) => {
+    if (e?.key === 'pane') {
+      pane = e.value
+      links.push((e.value as { value?: { link?: unknown } }).value?.link)
+      version++
+    }
+    return { value: { isSet: true, version } }
+  })
+  on('process.open', () => ({ value: { token: 'w' } }))
+  on('process.close', () => ({ value: undefined }))
+  on('process.end', () => ({ value: undefined }))
+  on('process.read', async () => {
+    while (lines.length === 0) await new Promise<void>(r => { wake = r })
+    return { value: { stream: 'stdout', text: lines.shift()! } }
+  })
+  on('process.run', (_: any, e: any) => {
+    runs.push(e.argv)
+    if (e.argv.includes('start')) { env.up = true; env.marker = true }
+    return { value: { exitCode: 0, stdout: '', stderr: '' } }
+  })
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('prompt.submit', (_: any, e: any) => ({ text: e.text }))
+  const say = (view: unknown) => { lines.push(JSON.stringify({ t: 'state', view }) + '\n'); wake?.() }
+  return { runs, links, say }
+}
+
+test('an engine that dies while the session is open is started again without a prompt', async ($, on) => {
+  const env = { sid: 'sess-died', up: true, marker: true }
+  const w = seedWatchedProject(on, env)
+  await $.prompt.submit(plain('hello'))
+  await settleAll()
+  expect(startedAnEngine(w.runs)).toBe(false)
+  w.say({ ...UNBOUND_VIEW, stage: 'suites' })
+  await sleep(50)
+  await sleep(2100) // past the throttle of the first reconnect
+  env.up = false // killed: it leaves its marker behind
+  w.say(UNBOUND_VIEW)
+  await sleep(300)
+  await settleAll()
+  expect(w.links).toContain('reconnecting')
+  expect(startedAnEngine(w.runs)).toBe(true)
+  // Bringing it back is not the moment to look for updates: that takes longer than the start itself.
+  expect(w.runs.find(a => a.includes('start'))).toContain('--no-self-update')
+  expect(w.runs.some(a => a.includes('check-update'))).toBe(false)
+})
+
+test('an engine shut down on purpose while the session is open is not started again', async ($, on) => {
+  const env = { sid: 'sess-shut', up: true, marker: true }
+  const w = seedWatchedProject(on, env)
+  await $.prompt.submit(plain('hello'))
+  await settleAll()
+  w.say({ ...UNBOUND_VIEW, stage: 'suites' })
+  await sleep(2150)
+  env.up = false
+  env.marker = false // a clean stop removes it
+  w.say(UNBOUND_VIEW)
+  await sleep(300)
+  await settleAll()
+  expect(w.links).toContain('stopped')
+  expect(startedAnEngine(w.runs)).toBe(false)
+})

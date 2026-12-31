@@ -6,7 +6,7 @@ import { UNBOUND_VIEW } from './paneState'
 import type { PaneNeed, PaneState } from './paneState'
 import { sendWatchCommand } from './watch'
 import { cancelUpdateCountdown } from './countdown'
-import { countdownLine } from './pane'
+import { countdownLine, linkLine } from './pane'
 import { paneShownOn } from './paneSurfaces'
 
 // The plugin validator only accepts an atom defined in the same file that reads it, so this
@@ -63,14 +63,15 @@ export const registerBand = (on: On): void => {
     const drawWarn = showPaneLike && !!warn
     const drawSiteBugs = showPaneLike && siteBugs > 0
     const drawReconnect = showPaneLike && engineHere
-    const drawHeader = showPaneLike && state.connected
+    const link = showPaneLike && state.connected ? state.link : undefined
+    const drawHeader = showPaneLike && state.connected && !link
     // A survey owns the band; otherwise draw only when we have something to say.
     if (e.props.hasSurvey) return next(e)
     // The pane is drawn: it already carries the needs (and everything else), so the band stays quiet
     // rather than repeat the same cards above the prompt.
     if (panePlaced) return next(e)
     const countdown = state.updateCountdown ?? null
-    if (needs.length === 0 && !drawWarn && !drawSiteBugs && !drawReconnect && !countdown) return next(e)
+    if (needs.length === 0 && !drawWarn && !drawSiteBugs && !drawReconnect && !countdown && !link) return next(e)
 
     const { Box, Button, Text, Link } = $.ui.resolve(e)
     const answer = (need: PaneNeed, action: AnswerAction) =>
@@ -142,6 +143,11 @@ export const registerBand = (on: On): void => {
           <Box flexDirection="column" borderStyle="round" borderColor="error" paddingX={1}>
             <Text bold color="error">There are known site bugs — ask me about them, or {state.pageUrl && e.surface === 'terminal' ? <Link href={`${state.pageUrl}/site-bugs`}>open the page</Link> : 'open the page'}.</Text>
             {state.connected && state.pageUrl && e.surface !== 'terminal' && <Button key="page:site-bugs" onPress={() => openInBrowser('/site-bugs')}>Open the site bugs</Button>}
+          </Box>
+        )}
+        {link && (
+          <Box borderStyle="round" borderColor="warning" paddingX={1}>
+            <Text bold color="warning" wrap="wrap">{linkLine(link)}</Text>
           </Box>
         )}
         {drawReconnect && (

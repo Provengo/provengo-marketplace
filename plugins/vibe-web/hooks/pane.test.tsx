@@ -621,3 +621,17 @@ for (const [phase, text] of [['done', 'quit and reopen Claude Code'], ['failed',
     await ui.unmount()
   })
 }
+
+for (const [link, text] of [
+  ['reconnecting', 'Reconnecting to this project'],
+  ['stopped', 'Engine stopped — run /pvg-vibe-web to restart.'],
+  ['failed', 'could not be started again'],
+] as const) {
+  test(`an existing project whose engine is gone (${link}) never looks like a new one`, async ($, on) => {
+    const state = { view: UNBOUND_VIEW, connected: true, everConnected: true, pageUrl: 'http://127.0.0.1:4517', link }
+    const out = await shown($, on, state)
+    expect(out).toContain(text)
+    expect(out).not.toContain('Tell me which site to test')
+    expect(out).not.toContain('4517')
+  })
+}
