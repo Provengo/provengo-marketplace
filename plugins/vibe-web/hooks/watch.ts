@@ -131,20 +131,38 @@ export function startWatch($: WatchDollar, opts: WatchOpts): WatchHandle {
   const setConnected = (connected: boolean) =>
     update($, paneAtom, s => ({ ...s, connected })).catch(() => undefined)
 
-  const route = (msg: WatchMsg) => {
-    if (stopped) return
+  // The newest state not saved yet. One save runs at a time and always takes the newest, so a burst can never leave an older state in the pane.
+  let unsaved: PaneView | undefined
+  let saving = false
+  async function saveNewest(): Promise<void> {
+    if (saving) return
+    saving = true
     try {
-      if (msg.t === 'state') {
-        const view = safeView(msg.view)
+      while (unsaved && !stopped) {
+        const view = unsaved
+        unsaved = undefined
         // Once the engine no longer reports an update (it restarted into the new version), the restart
         // confirmation is over: forget it so the next update starts from the plain note.
-        void update($, paneAtom, (s: PaneState) => {
+        await update($, paneAtom, (s: PaneState) => {
           const { updateRestart, ...rest } = s
           // The restarting note is bounded by the restart-marker window: an engine still reporting an update after it
           // came back on the old version (soft-failed install) reverts to the plain note so the person can retry.
           const expired = updateRestart?.phase === 'restarting' && updateRestart.since !== undefined && now() - updateRestart.since >= RESTART_NOTE_MS
           return { ...rest, view, connected: true, everConnected: true, ...(view.update && updateRestart && !expired ? { updateRestart } : {}) }
         }).catch(() => undefined)
+      }
+    } finally {
+      saving = false
+    }
+  }
+
+  const route = (msg: WatchMsg) => {
+    if (stopped) return
+    try {
+      if (msg.t === 'state') {
+        const view = safeView(msg.view)
+        unsaved = view
+        void saveNewest()
         opts.onState?.(view)
       } else if (msg.t === 'submit') opts.onSubmit(msg.item)
       else opts.onError(msg.message)

@@ -1,6 +1,6 @@
 {
   "name": "vibe-web",
-  "version": "0.1.10",
+  "version": "0.1.11",
   "description": "Test a website by talking to Claude Code: scan it, then build and run test suites.",
   "author": { "name": "Provengo", "url": "https://provengo.tech" },
   "homepage": "https://provengo.tech",

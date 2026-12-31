@@ -189,6 +189,29 @@ test('watch client: onState fires with each state view and a throw does not stop
   h.stop()
 })
 
+// Restarting two suites sends several states in one go. Saved side by side, an older one could land last, and the pane
+// kept a Restart button whose alert was already answered.
+test('watch client: after a burst of states the pane holds the newest one, however slow each save is', async ($, _on) => {
+  const host = fakeHost()
+  const d = mkDollar($, host, 's') as never as { state: { get: (r: never) => Promise<unknown>; set: (r: never, v: unknown, o?: never) => Promise<unknown> } }
+  const get = d.state.get
+  let calls = 0
+  // The first reads are the slowest, so side-by-side saves finish in the opposite order.
+  d.state.get = async r => {
+    const wait = Math.max(0, 6 - calls++)
+    for (let i = 0; i < wait; i++) await tick()
+    return get(r)
+  }
+  const h = startWatch(d as never, { onSubmit: () => {}, onError: () => {}, platform: 'linux' })
+  await settle()
+  calls = 0
+  const views = [3, 2, 1, 0].map(n => ({ ...VIEW, needsYou: Array.from({ length: n }, (_, i) => ({ id: `a${i}`, kind: 'alert' as const, suiteId: 's1', title: 'Checkout', label: 'stopped' })) }))
+  host.out(0, views.map(view => JSON.stringify({ t: 'state', view }) + '\n').join(''))
+  for (let i = 0; i < 12; i++) await settle()
+  expect((await read(d as never, paneAtom)).view.needsYou).toEqual([])
+  h.stop()
+})
+
 test('watch client: a line split across chunks is reassembled', async ($, _on) => {
   const host = fakeHost()
   const d = mkDollar($, host, 's')
